@@ -55,6 +55,10 @@ class PanelView(ctx: Context) : View(ctx) {
     private var tapStep = 0
     private var tapT1 = 0L
 
+    /** بانتظار الضغطة الثانية: تبقى اللوحة ظاهرة حتى لا تضيع الضغطة الأولى. */
+    val waitingSecondTap: Boolean
+        get() = tapStep == 1 && System.nanoTime() - tapT1 <= 60_000_000_000L
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT }
     private val rect = RectF()
@@ -81,7 +85,10 @@ class PanelView(ctx: Context) : View(ctx) {
             Row("مزامنة الآن", { "اضغط" }, onCenter = { e.resync(); false }),
             Row(
                 "مزامنة بنقرتين",
-                { if (tapStep == 0) "اضغط (1/2)" else "عند التعليق (2/2)" },
+                {
+                    if (waitingSecondTap) "عند التعليق · ${(System.nanoTime() - tapT1) / 1_000_000_000L} ث"
+                    else "اضغط (1/2)"
+                },
                 onCenter = { tapSync(e); false },
             ),
             Row(

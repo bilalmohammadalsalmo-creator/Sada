@@ -46,7 +46,8 @@ data class EngineUi(
  * المزامنة التلقائية المستمرة:
  *  - تلتقط صوت القناة باستمرار: عبر Echo إن توفّر وصول الريسيفر، وإلا AudioPlaybackCapture بعد إذن
  *    المستخدم، أو الميكروفون عند الاختيار.
- *  - [SyncBrain] يقارنه بصوتك الخارجي كل بضع ثوانٍ ويقرر: تأخير الصورة (إيقاف مؤقت للريسيفر) أو تأخير صوتك.
+ *  - [SyncBrain] يقارن موجته بموجة صوتك الخارجي كل بضع ثوانٍ ويقرر: تأخير الصورة أو تأخير صوتك.
+ *  - قبل القياس يعاير تأخر خرج صوتك: يسمعه لثوانٍ عبر التقاط Echo ويقيس متى يصل.
  *  - عند الانقطاع أو تغيير القناة يعيد القياس والمطابقة بنفسه بدون أي تدخل.
  */
 class AutoSyncEngine(
@@ -58,10 +59,16 @@ class AutoSyncEngine(
         const val RATE = 16_000
         private const val TICK_MS = 500L
         private const val STEP_EVERY_TICKS = 2
-        private const val MEASURE_LIMIT_NS = 120_000_000_000L
+        private const val MEASURE_LIMIT_NS = 180_000_000_000L
+        private const val CALIB_MIN_NS = 6_500_000_000L
+        private const val CALIB_MAX_NS = 12_000_000_000L
+        private const val CALIB_Z = 20f
     }
 
     val chanEnv = EnvelopeStore(180)
+
+    /** موجة صوت القناة للمطابقة. */
+    private val chanPcm = PcmStore()
     private val brain = SyncBrain(SyncBrain.Config(calibMs = prefs.calibMs))
     val control = ReceiverControl(ctx, prefs)
 
@@ -93,6 +100,18 @@ class AutoSyncEngine(
     @Volatile
     private var measuring = false
     private var measuringSinceNs = 0L
+
+    /** معايرة تأخر خرج التعليق: خلالها التعليق مسموع والقناة مكتومة. */
+    @Volatile
+    private var calibrating = false
+
+    @Volatile
+    private var calibStartNs = 0L
+
+    /** صوتنا بدأ من جديد (أو طلب المستخدم مزامنة): نعيد المعايرة عند أول قياس. */
+    @Volatile
+    private var needCalib = true
+    private var voiceMuted = false
 
     /** لم تنجح المطابقة خلال المهلة: نتوقف عن كتم التعليق حتى يطلب المستخدم أو يتغير شيء. */
     @Volatile
@@ -153,7 +172,7 @@ class AutoSyncEngine(
         val now = System.nanoTime()
         val playing = pc.ui.value.playing
         val enabled = _ui.value.enabled && running
-        val locked = synchronized(brain) { brain.info.phase } == SyncBrain.Phase.LOCKED
+        val locked = brain.info.phase == SyncBrain.Phase.LOCKED
         val tapping = now < tapUntilNs
         var want = playing && enabled && usingEcho && !locked && !gaveUp && !manualDone && !tapping
         if (want && measuring && now - measuringSinceNs > MEASURE_LIMIT_NS) {
@@ -162,17 +181,24 @@ class AutoSyncEngine(
         }
         if (want && !measuring) {
             measuringSinceNs = now
+            if (needCalib) {
+                calibrating = true
+                calibStartNs = now
+            }
             // ما سُجّل قبل الآن قد يحوي تعليقنا: نبدأ من صوت نظيف
             synchronized(brain) { brain.onChannelRestart(now + 700_000_000L) }
         }
-        if (want != measuring) {
-            measuring = want
-            pc.setMeasureMute(want)
+        measuring = want
+        if (!want) calibrating = false
+        val muteVoice = want && !calibrating
+        if (muteVoice != voiceMuted) {
+            voiceMuted = muteVoice
+            pc.setMeasureMute(muteVoice)
         }
         // توقف التعليق والمستخدم كان كاتمًا القناة: تبقى مكتومة (بكتم النظام العادي) حتى يضغط زر الكتم
         val keepMuted = !playing && channelChoice == true
         if (!playing) channelChoice = null
-        val auto = !want && !tapping && (!enabled || manualDone || (echoAvailable() && locked))
+        val auto = if (want) calibrating else !tapping && (!enabled || manualDone || (echoAvailable() && locked))
         val mute = playing && (channelChoice ?: auto)
         if (mute != channelMuted) {
             channelMuted = mute
@@ -186,6 +212,11 @@ class AutoSyncEngine(
     private fun allowMeasuring() {
         gaveUp = false
         manualDone = false
+        measuringSinceNs = System.nanoTime()
+    }
+
+    /** بعد كل تصحيح نحتاج مهلة كاملة جديدة للتحقق من النتيجة. */
+    private fun extendMeasuring() {
         measuringSinceNs = System.nanoTime()
     }
 
@@ -230,6 +261,8 @@ class AutoSyncEngine(
 
     /** يبدأ القياس من الصفر (زر "مزامنة الآن"). */
     fun resync() {
+        needCalib = true
+        if (measuring) restartCalibration()
         allowMeasuring()
         synchronized(brain) { brain.reset(System.nanoTime()) }
         start()
@@ -243,9 +276,56 @@ class AutoSyncEngine(
     }
 
     private fun onAudioDisturbed() {
+        needCalib = true
         if (!running) return
+        if (measuring) restartCalibration()
         allowMeasuring()
         synchronized(brain) { brain.onExternalRestart(System.nanoTime()) }
+    }
+
+    // ------------------------------------------------------------ المعايرة
+
+    @Synchronized
+    private fun restartCalibration() {
+        calibrating = true
+        calibStartNs = System.nanoTime()
+        updateRoute()
+    }
+
+    /**
+     * التعليق مسموع والقناة مكتومة: ما يلتقطه Echo هو صوتنا، فنقيس كم تأخر عن لحظة خروجه من المشغّل.
+     * بدون هذا الرقم يبقى في المزامنة خطأ ثابت بحجم تأخر خرج الصوت.
+     */
+    private fun calibrationStep() {
+        val now = System.nanoTime()
+        val started = calibStartNs
+        if (now - started < CALIB_MIN_NS) return
+        val rate = PcmStore.RATE
+        val w = 4 * rate
+        val minLag = -rate / 2
+        val maxLag = 3 * rate
+        val wStart = PcmStore.indexOf(now - 600_000_000L) - w
+        val peak = AudioMatcher.match(
+            AudioMatcher.whiten(chanPcm.read(wStart, w)),
+            AudioMatcher.whiten(pc.refPcm.read(wStart - maxLag, w + maxLag - minLag)),
+            minLag, maxLag,
+        )
+        val found = peak != null && peak.z >= CALIB_Z
+        if (!found && now - started < CALIB_MAX_NS) return
+        synchronized(this) {
+            if (!calibrating || started != calibStartNs) return
+            if (found && peak != null) {
+                prefs.outputLatencyMs = peak.lag * 1000 / rate
+                AppLog.d("output latency ${prefs.outputLatencyMs} ms (z=${peak.z})")
+            } else {
+                note("تعذّرت معايرة تأخر الصوت، قد يبقى فرق صغير (اضبطه من «ضبط دقيق»)")
+            }
+            needCalib = false
+            calibrating = false
+            measuringSinceNs = System.nanoTime()
+            synchronized(brain) { brain.onChannelRestart(System.nanoTime() + 700_000_000L) }
+            updateRoute()
+        }
     }
 
     // ------------------------------------------------------------ الحلقة الرئيسية
@@ -270,9 +350,14 @@ class AutoSyncEngine(
             delay(TICK_MS)
             tick++
             // مع Echo لا نحلل إلا فترات القياس، فبقية الوقت يحوي الالتقاط تعليقنا
-            if (tick % STEP_EVERY_TICKS == 0 && (!usingEcho || measuring)) {
-                val actions = synchronized(brain) { brain.step(System.nanoTime(), chanEnv, pc.refEnvelope) }
-                for (a in actions) execute(a)
+            if (usingEcho && measuring && calibrating) {
+                calibrationStep()
+            } else if (tick % STEP_EVERY_TICKS == 0 && (!usingEcho || measuring)) {
+                brain.latencyMs = if (usingEcho) prefs.outputLatencyMs else 0
+                val actions = brain.step(System.nanoTime(), chanPcm, pc.refPcm)
+                // قد يكون المستخدم انتقل للمزامنة اليدوية أثناء الحساب: لا ننفّذ شيئًا عندها
+                if (usingEcho && !measuring && actions.isNotEmpty()) brain.reset(System.nanoTime())
+                else for (a in actions) execute(a)
             }
             publish()
         }
@@ -281,7 +366,8 @@ class AutoSyncEngine(
     private fun publish(captureText: String? = null, capturing: Boolean? = null) {
         val raw = synchronized(brain) { brain.info }
         val info = when {
-            gaveUp -> raw.copy(text = "تعذّرت المطابقة، اضغط «مزامنة الآن» للمحاولة")
+            gaveUp -> raw.copy(text = "لم أجد صوتًا مشتركًا بين القناة والصوتية، تأكد أنها لنفس المباراة")
+            measuring && calibrating -> raw.copy(text = "يعاير الصوت، اترك تعليقك مسموعًا لثوانٍ…")
             measuring && channelIsMuted -> raw.copy(text = "القناة مكتومة، أسمعها بزر الكتم كي تتم المطابقة")
             measuring -> raw.copy(text = raw.text + " · تعليقك صامت أثناء القياس")
             else -> raw
@@ -407,6 +493,7 @@ class AutoSyncEngine(
             return
         }
         pc.setDelay(target)
+        extendMeasuring()
         synchronized(brain) { brain.onAudioShifted(System.nanoTime()) }
         note(text)
     }
@@ -419,6 +506,7 @@ class AutoSyncEngine(
                 synchronized(brain) { brain.onApplyFailed(System.nanoTime(), "تعذّر ضبط تأخير الصورة: ${r.error}") }
                 return
             }
+            extendMeasuring()
             synchronized(brain) { brain.onVideoShifted(System.nanoTime() + 2_000_000_000L) }
             note("تأخير الصورة صار ${r.appliedMs / 1000.0} ث (قائمة الريسيفر)")
             return
@@ -444,6 +532,7 @@ class AutoSyncEngine(
                 return
             }
         }
+        extendMeasuring()
         synchronized(brain) { brain.onVideoShifted(r.resumeNs + 500_000_000L) }
         note("تأخير الصورة ${a.ms} م.ث")
     }
@@ -547,17 +636,21 @@ class AutoSyncEngine(
             capturing = false,
         )
         var env: EchoEnvelope? = null
+        var feed: PcmFeed? = null
         control.streamEcho(
             onStart = { rate, ch ->
                 usingEcho = true
                 echoError = null
                 env = EchoEnvelope(rate, ch) { t, v -> chanEnv.put(t, v) }
+                // أزمنة القراءة متذبذبة: نقدّر الساعة من أفضل 250 دفعة (5 ثوانٍ)
+                feed = PcmFeed(rate, ch, chanPcm, clockWindow = 250)
                 val khz = if (rate % 1000 == 0) "${rate / 1000}" else "${rate / 1000.0}"
                 publish(captureText = "يعمل (Echo ${khz}k ${if (ch == 1) "مونو" else "ستيريو"})", capturing = true)
             },
             onChunk = { endNs, pcm, n ->
                 if (!_ui.value.enabled) throw CancellationException("autosync stopped")
                 onData()
+                feed?.add(endNs, pcm, n)
                 if (env?.add(endNs, pcm, n) == true) synchronized(brain) { brain.onChannelRestart(endNs) }
             },
         )
@@ -577,6 +670,7 @@ class AutoSyncEngine(
         val chunk = RATE / EnvelopeStore.BUCKETS_PER_SEC
         val buf = ShortArray(chunk)
         var last = System.nanoTime()
+        val feed = PcmFeed(RATE, 1, chanPcm, clockWindow = 100)
         // إن توفّر Echo أثناء الالتقاط القديم (بعد منح الوصول) نخرج لننتقل إليه
         while (scope.isActive && _ui.value.enabled && !echoAvailable()) {
             var got = 0
@@ -593,6 +687,7 @@ class AutoSyncEngine(
             if (now - last > 600_000_000L) synchronized(brain) { brain.onChannelRestart(now) }
             last = now
             chanEnv.put(now - EnvelopeStore.BUCKET_NS, sqrt(sq / chunk).toFloat())
+            feed.add(now, buf, chunk)
         }
     }
 

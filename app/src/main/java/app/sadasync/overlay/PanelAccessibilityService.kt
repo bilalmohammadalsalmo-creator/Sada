@@ -32,7 +32,7 @@ class PanelAccessibilityService : AccessibilityService() {
     private val ticker = object : Runnable {
         override fun run() {
             val p = panel ?: return
-            if (SystemClock.uptimeMillis() - lastInteraction > IDLE_HIDE_MS) {
+            if (!p.waitingSecondTap && SystemClock.uptimeMillis() - lastInteraction > IDLE_HIDE_MS) {
                 hidePanel()
                 return
             }

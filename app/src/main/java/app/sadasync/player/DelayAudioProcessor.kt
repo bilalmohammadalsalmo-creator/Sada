@@ -7,6 +7,8 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import app.sadasync.sync.EnvelopeStore
+import app.sadasync.sync.PcmFeed
+import app.sadasync.sync.PcmStore
 import java.nio.ByteBuffer
 import kotlin.math.sqrt
 
@@ -22,6 +24,10 @@ class DelayAudioProcessor : BaseAudioProcessor() {
 
     @Volatile var delayMs: Int = 0
     @Volatile var envelopeSink: EnvelopeStore? = null
+
+    /** موجة صوتنا (بعد التأخير) لمطابقتها مع صوت القناة. */
+    @Volatile var pcmSink: PcmStore? = null
+    private var pcmFeed: PcmFeed? = null
 
     private var ring = ByteArray(0)
     private var pos = 0
@@ -43,6 +49,7 @@ class DelayAudioProcessor : BaseAudioProcessor() {
         frameSize = inputAudioFormat.bytesPerFrame
         bucketFrames = sampleRate / EnvelopeStore.BUCKETS_PER_SEC
         ring = ByteArray(sampleRate * frameSize * (MAX_DELAY_MS / 1000 + 1))
+        pcmFeed = pcmSink?.let { PcmFeed(sampleRate, frameSize / 2, it) }
         resetState()
         return inputAudioFormat
     }
@@ -90,12 +97,20 @@ class DelayAudioProcessor : BaseAudioProcessor() {
         accN = 0
         anchorNs = 0L
         frameIndex = 0L
+        pcmFeed?.reset()
     }
 
     /** يحسب RMS للقناة الأولى لكل 20ms ويسجله مع زمنه التقديري على ساعة nanoTime. */
     private fun tap(b: ByteArray) {
         val sink = envelopeSink ?: return
         if (anchorNs == 0L) anchorNs = System.nanoTime()
+        pcmFeed?.let { feed ->
+            val samples = ShortArray(b.size / 2) { k ->
+                ((b[k * 2 + 1].toInt() shl 8) or (b[k * 2].toInt() and 0xFF)).toShort()
+            }
+            val endFrame = frameIndex + b.size / frameSize
+            feed.add(anchorNs + endFrame * 1_000_000_000L / sampleRate, samples, samples.size)
+        }
         var i = 0
         while (i + 1 < b.size) {
             val s = ((b[i + 1].toInt() shl 8) or (b[i].toInt() and 0xFF)).toShort().toInt()

@@ -31,6 +31,7 @@ import app.sadasync.data.SourceRepository
 import app.sadasync.R
 import androidx.media3.datasource.RawResourceDataSource
 import app.sadasync.sync.EnvelopeStore
+import app.sadasync.sync.PcmStore
 import app.sadasync.util.AppLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,6 +70,7 @@ class PlayerController(
 
     val delayProcessor = DelayAudioProcessor()
     val refEnvelope = EnvelopeStore()
+    val refPcm = PcmStore()
 
     private val handler = Handler(Looper.getMainLooper())
     private var player: ExoPlayer? = null
@@ -80,6 +82,7 @@ class PlayerController(
 
     init {
         delayProcessor.envelopeSink = refEnvelope
+        delayProcessor.pcmSink = refPcm
         delayProcessor.delayMs = prefs.delayMs.coerceAtLeast(0)
     }
 

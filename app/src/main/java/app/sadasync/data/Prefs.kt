@@ -110,6 +110,11 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("capture_echo", true)
         set(v) = sp.edit().putBoolean("capture_echo", v).apply()
 
+    /** تأخر خرج التعليق المقاس تلقائيًا (م.ث)، يُستعمل إن تعذّرت المعايرة. */
+    var outputLatencyMs: Int
+        get() = sp.getInt("output_latency", 0)
+        set(v) = sp.edit().putInt("output_latency", v).apply()
+
     /** مستوى صوت القناة قبل كتمها (-1 = ليست مكتومة من التطبيق). */
     var savedChannelVolume: Int
         get() = sp.getInt("saved_channel_vol", -1)
