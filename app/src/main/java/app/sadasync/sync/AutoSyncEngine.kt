@@ -78,6 +78,10 @@ class AutoSyncEngine(
 
     private var actionsCount = 0
 
+    /** سبب آخر فشل لالتقاط Echo (يبقى ظاهرًا أثناء إعادة المحاولة). */
+    @Volatile
+    private var echoError: String? = null
+
     /** هل الالتقاط الجاري عبر Echo؟ */
     @Volatile
     private var usingEcho = false
@@ -105,7 +109,7 @@ class AutoSyncEngine(
     private var channelMuted: Boolean? = null
     private var channelMuteOk = true
 
-    /** اختيار المستخدم بزر الكتم (true = القناة مكتومة)، أو null = تلقائي. يُنسى عند إيقاف التعليق. */
+    /** اختيار المستخدم بزر الكتم (true = القناة مكتومة)، أو null = تلقائي. */
     private var channelChoice: Boolean? = null
     private var lastAction = ""
 
@@ -125,18 +129,23 @@ class AutoSyncEngine(
         }
     }
 
-    /** هل القناة مكتومة من التطبيق الآن؟ */
-    val channelIsMuted: Boolean get() = channelMuted == true && channelMuteOk
+    /** هل القناة مكتومة الآن (من التطبيق أو من النظام)؟ */
+    val channelIsMuted: Boolean get() = channelMute.isMuted()
 
     /**
-     * زر الكتم في الريموت: يبدّل صوت القناة فقط، ولا يمس التعليق.
+     * زر الكتم (في الريموت أثناء التعليق، أو من اللوحة في أي وقت): يبدّل صوت القناة فقط ولا يمس التعليق.
      * يعيد false إن لم يستطع الجهاز تنفيذ الكتم.
      */
     @Synchronized
     fun toggleChannelMute(): Boolean {
-        channelChoice = !channelIsMuted
+        val mute = !channelIsMuted
+        if (!pc.ui.value.playing) {
+            return if (mute) channelMute.systemMute() else channelMute.forceAudible()
+        }
+        channelChoice = mute
+        channelMuted = null // نطبّق الاختيار حتى لو تغيّر المستوى من خارج التطبيق
         updateRoute()
-        return channelMuteOk
+        return if (mute) channelMuteOk else channelMute.forceAudible()
     }
 
     @Synchronized
@@ -160,6 +169,8 @@ class AutoSyncEngine(
             measuring = want
             pc.setMeasureMute(want)
         }
+        // توقف التعليق والمستخدم كان كاتمًا القناة: تبقى مكتومة (بكتم النظام العادي) حتى يضغط زر الكتم
+        val keepMuted = !playing && channelChoice == true
         if (!playing) channelChoice = null
         val auto = !want && !tapping && (!enabled || manualDone || (echoAvailable() && locked))
         val mute = playing && (channelChoice ?: auto)
@@ -168,6 +179,7 @@ class AutoSyncEngine(
             channelMuteOk = channelMute.set(mute)
             if (!channelMuteOk) note("تعذّر كتم صوت القناة على هذا الجهاز")
         }
+        if (keepMuted) channelMute.systemMute()
     }
 
     /** تغيّر شيء: يحق لنا القياس من جديد. */
@@ -452,7 +464,8 @@ class AutoSyncEngine(
         var askedOnce = false
         var echoFailures = 0
         while (currentCoroutineContext().isActive && _ui.value.enabled) {
-            if (echoAvailable() && echoFailures < 3) {
+            // إن توفّر Echo لا نرجع للطرق القديمة أبدًا: على هذه الأجهزة تعطي صمتًا وتبدو كأنها تعمل
+            if (echoAvailable()) {
                 var received = false
                 try {
                     echoCapture { received = true }
@@ -460,12 +473,13 @@ class AutoSyncEngine(
                     throw e
                 } catch (e: Exception) {
                     AppLog.d("echo capture error: $e")
-                    publish(captureText = "انقطع التقاط Echo: ${e.message ?: e.javaClass.simpleName}", capturing = false)
+                    echoError = e.message ?: e.javaClass.simpleName
+                    publish(captureText = "انقطع التقاط Echo: $echoError", capturing = false)
                 }
                 usingEcho = false
                 echoFailures = if (received) 0 else echoFailures + 1
                 synchronized(brain) { brain.onChannelRestart(System.nanoTime()) }
-                delay(1_500)
+                delay((1_500L * echoFailures.coerceAtLeast(1)).coerceAtMost(10_000L))
                 continue
             }
             val mic = prefs.captureFromMic
@@ -509,14 +523,18 @@ class AutoSyncEngine(
         }
     }
 
-    private fun echoAvailable() = prefs.captureEcho && !prefs.captureFromMic && prefs.adbPortFound > 0
+    private fun echoAvailable() = prefs.captureEcho && prefs.adbPortFound > 0
 
     private suspend fun echoCapture(onData: () -> Unit) {
-        publish(captureText = "يفتح التقاط Echo…", capturing = false)
+        publish(
+            captureText = echoError?.let { "يعيد محاولة Echo، آخر خطأ: $it" } ?: "يفتح التقاط Echo…",
+            capturing = false,
+        )
         var env: EchoEnvelope? = null
         control.streamEcho(
             onStart = { rate, ch ->
                 usingEcho = true
+                echoError = null
                 env = EchoEnvelope(rate, ch) { t, v -> chanEnv.put(t, v) }
                 val khz = if (rate % 1000 == 0) "${rate / 1000}" else "${rate / 1000.0}"
                 publish(captureText = "يعمل (Echo ${khz}k ${if (ch == 1) "مونو" else "ستيريو"})", capturing = true)

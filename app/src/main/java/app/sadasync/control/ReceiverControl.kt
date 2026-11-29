@@ -307,9 +307,10 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                 val sock = try {
                     server.accept()
                 } catch (e: Exception) {
+                    t.join(1_500)
                     throw IllegalStateException("لم يتصل مساعد الالتقاط ${helperOut.toString().trim().takeLast(120)}")
                 }
-                sock.use {
+                try { sock.use {
                     it.soTimeout = 4_000
                     val din = java.io.DataInputStream(it.getInputStream().buffered(65536))
                     val rate = din.readInt()
@@ -329,6 +330,11 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                         }
                         onChunk(endNs, pcm, n)
                     }
+                } } catch (e: java.io.IOException) {
+                    t.join(1_500) // لنقرأ سبب خروج المساعد إن طبع شيئًا
+                    throw IllegalStateException(
+                        "انقطع البث (${e.javaClass.simpleName}) ${helperOut.toString().trim().takeLast(120)}"
+                    )
                 }
             }
         }

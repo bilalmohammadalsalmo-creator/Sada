@@ -253,7 +253,7 @@ private fun HomeTab() {
     val ui by app.player.ui.collectAsState()
     val captureOn by CaptureHolder.active.collectAsState()
     val eng by app.autoSync.ui.collectAsState()
-    val echoReady = app.prefs.captureEcho && !app.prefs.captureFromMic && app.prefs.adbPortFound > 0
+    val echoReady = app.prefs.captureEcho && app.prefs.adbPortFound > 0
     var tick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tick++ }
     val a11yOn = remember(tick) { isAccessibilityEnabled(ctx) }
@@ -542,7 +542,7 @@ private fun SettingsTab() {
             autoResync = it
             prefs.autoResyncOnChannelChange = it
         }
-        ToggleRow("التقاط صوت القناة من الميكروفون", fromMic, "بدل صوت النظام (احتياطي)") {
+        ToggleRow("التقاط صوت القناة من الميكروفون", fromMic, "احتياطي: يعمل فقط إن لم يتوفر وصول الريسيفر") {
             fromMic = it
             prefs.captureFromMic = it
         }
@@ -674,7 +674,7 @@ private fun DiagnosticsTab() {
                 SadaIcon.Pulse, "صوت القناة",
                 if (chanLvl >= 5) "يصل — المستوى $chanLvl"
                 else if (!eng.capturing) eng.capture
-                else "الالتقاط يعمل لكن لا يصله صوت. غالبًا يمنعه الجهاز؛ جرّب الميكروفون من الإعدادات",
+                else "الالتقاط يعمل لكن لا يصله صوت. تأكد أن صوت القناة مسموع. المصدر: ${eng.capture}",
                 chanLvl >= 5, Modifier.weight(1f),
             )
         }

@@ -186,12 +186,12 @@ object EchoHelperMain {
 
     /**
      * بث مستمر لمحرك المزامنة: ترويسة int rate, int ch ثم دفعات (long زمن القراءة، int عدد العينات، البيانات).
-     * ينتهي تلقائيًا عندما يغلق التطبيق المقبس. يبدأ بصيغة 48k مونو ثم يجرّب غيرها.
+     * ينتهي تلقائيًا عندما يغلق التطبيق المقبس. يبدأ بصيغة 48k ستيريو (نفس صيغة «تسجيل وسماع») ثم غيرها.
      */
     private fun live(port: Int, ctx: Context) {
         val formats = listOf(
-            Triple(48000, AudioFormat.CHANNEL_IN_MONO, 1),
             Triple(48000, AudioFormat.CHANNEL_IN_STEREO, 2),
+            Triple(48000, AudioFormat.CHANNEL_IN_MONO, 1),
             Triple(44100, AudioFormat.CHANNEL_IN_STEREO, 2),
         )
         var rec: AudioRecord? = null

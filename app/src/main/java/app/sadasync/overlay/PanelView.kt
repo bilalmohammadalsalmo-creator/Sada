@@ -399,9 +399,10 @@ class PanelView(ctx: Context) : View(ctx) {
         drawText(c, "الفرق المقاس: $offText", detRight, y + dp(16f), 15f, Color.WHITE, true)
         drawText(c, "تأخير صوتك الحالي: ${fmtDelay(p.delayMs)}", detLeft, y + dp(16f), 15f, 0xB3FFFFFF.toInt(), false)
         y += dp(26f)
-        val cap = if (eng.capturing) "الالتقاط: يعمل" else "الالتقاط: ${eng.capture}"
-        drawText(c, fit(cap, detW * 0.5f, 13f), detRight, y + dp(12f), 13f, if (eng.capturing) GRAY else RED, true)
-        drawText(c, fit("الريسيفر: ${eng.control}", detW * 0.5f, 13f), detLeft, y + dp(12f), 13f, GRAY, false)
+        // مصدر الالتقاط (أو سبب تعطله) بسطر كامل حتى يظهر بالصور
+        drawText(c, fit("الالتقاط: ${eng.capture}", detW, 13f), detRight, y + dp(12f), 13f, if (eng.capturing) GRAY else RED, true)
+        y += dp(20f)
+        drawText(c, fit("الريسيفر: ${eng.control}", detW, 13f), detRight, y + dp(12f), 13f, GRAY, true)
         y += dp(22f)
         if (eng.lastAction.isNotEmpty()) {
             drawText(c, fit("آخر إجراء: ${eng.lastAction}", detW, 13f), detRight, y + dp(12f), 13f, GRAY, true)

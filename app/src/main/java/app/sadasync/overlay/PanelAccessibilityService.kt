@@ -80,15 +80,15 @@ class PanelAccessibilityService : AccessibilityService() {
             // زر الكتم: صوت القناة الأساسي فقط
             if (code == KeyEvent.KEYCODE_VOLUME_MUTE) {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    val mute = !app.autoSync.channelIsMuted
                     val ok = app.autoSync.toggleChannelMute()
-                    val muted = app.autoSync.channelIsMuted
                     showHud(
                         when {
-                            !ok -> "تعذّر كتم القناة"
-                            muted -> "القناة مكتومة"
+                            !ok -> "تعذّر التحكم بصوت القناة"
+                            mute -> "القناة مكتومة"
                             else -> "القناة مسموعة"
                         },
-                        muted,
+                        ok && mute,
                     )
                 }
                 return true
