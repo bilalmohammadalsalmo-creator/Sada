@@ -142,6 +142,25 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
     }
 
 
+    /**
+     * يتأكد أن منفذ الريسيفر محفوظ (يلزم لالتقاط Echo). قد يعمل التحكم عبر ADB من المنفذ الذي يعلنه النظام
+     * دون أن يكون محفوظًا، فنجرّب المنافذ المعروفة ونحفظ أول منفذ يقبل مفتاحنا.
+     */
+    suspend fun ensureAdbPort(): Boolean = withContext(Dispatchers.IO) {
+        if (prefs.adbPortFound > 0) return@withContext true
+        for (port in adbPorts()) {
+            try {
+                adb.connect(host = "127.0.0.1", port = port, connectTimeoutMs = 1500, authWaitMs = 8_000).close()
+                prefs.adbHost = "127.0.0.1"
+                prefs.adbPortFound = port
+                return@withContext true
+            } catch (e: Exception) {
+                // نجرّب المنفذ التالي
+            }
+        }
+        false
+    }
+
     private val grantScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     val grantResult = kotlinx.coroutines.flow.MutableStateFlow("")
     val granting = kotlinx.coroutines.flow.MutableStateFlow(false)

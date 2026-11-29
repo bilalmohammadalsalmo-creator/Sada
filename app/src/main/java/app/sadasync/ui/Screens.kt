@@ -679,6 +679,7 @@ private fun DiagnosticsTab() {
             )
         }
         SadaCard(Modifier.fillMaxWidth()) {
+            Text("إصدار التطبيق: ${BuildConfig.VERSION_NAME}", fontSize = 18.sp)
             Text("الالتقاط: ${eng.capture}", fontSize = 18.sp)
             Text("التحكم بالريسيفر: ${eng.control}", fontSize = 18.sp)
         }

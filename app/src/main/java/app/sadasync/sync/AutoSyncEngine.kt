@@ -253,7 +253,7 @@ class AutoSyncEngine(
     private suspend fun run() {
         publish(captureText = "يبدأ…")
         allowMeasuring()
-        if (!echoAvailable() &&
+        if (!prepareEcho() &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissionScreen()
@@ -465,7 +465,7 @@ class AutoSyncEngine(
         var echoFailures = 0
         while (currentCoroutineContext().isActive && _ui.value.enabled) {
             // إن توفّر Echo لا نرجع للطرق القديمة أبدًا: على هذه الأجهزة تعطي صمتًا وتبدو كأنها تعمل
-            if (echoAvailable()) {
+            if (prepareEcho()) {
                 var received = false
                 try {
                     echoCapture { received = true }
@@ -504,7 +504,11 @@ class AutoSyncEngine(
             }
             try {
                 rec.startRecording()
-                publish(captureText = if (mic) "يلتقط من الميكروفون" else "يلتقط صوت القناة", capturing = true)
+                publish(
+                    captureText = if (mic) "يلتقط من الميكروفون"
+                    else "الطريقة القديمة (قد تعطي صمتًا)، نفّذ «طلب وصول الريسيفر»",
+                    capturing = true,
+                )
                 readLoop(rec)
             } catch (e: CancellationException) {
                 throw e
@@ -524,6 +528,18 @@ class AutoSyncEngine(
     }
 
     private fun echoAvailable() = prefs.captureEcho && prefs.adbPortFound > 0
+
+    private var lastPortSearchNs = 0L
+
+    /** مثل [echoAvailable]، لكن يحاول أولًا إيجاد منفذ الريسيفر إن لم يكن محفوظًا (مرة كل 30 ث على الأكثر). */
+    private suspend fun prepareEcho(): Boolean {
+        if (!prefs.captureEcho) return false
+        if (prefs.adbPortFound > 0) return true
+        val now = System.nanoTime()
+        if (lastPortSearchNs != 0L && now - lastPortSearchNs < 30_000_000_000L) return false
+        lastPortSearchNs = now
+        return control.ensureAdbPort()
+    }
 
     private suspend fun echoCapture(onData: () -> Unit) {
         publish(
@@ -561,7 +577,8 @@ class AutoSyncEngine(
         val chunk = RATE / EnvelopeStore.BUCKETS_PER_SEC
         val buf = ShortArray(chunk)
         var last = System.nanoTime()
-        while (scope.isActive && _ui.value.enabled) {
+        // إن توفّر Echo أثناء الالتقاط القديم (بعد منح الوصول) نخرج لننتقل إليه
+        while (scope.isActive && _ui.value.enabled && !echoAvailable()) {
             var got = 0
             while (got < chunk) {
                 val r = rec.read(buf, got, chunk - got)
