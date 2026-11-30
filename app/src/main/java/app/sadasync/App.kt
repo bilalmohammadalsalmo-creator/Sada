@@ -3,6 +3,7 @@ package app.sadasync
 import android.app.Application
 import app.sadasync.data.Prefs
 import app.sadasync.data.SourceRepository
+import app.sadasync.study.AppStudy
 import app.sadasync.player.PlayerController
 import app.sadasync.sync.AutoSyncEngine
 
@@ -15,6 +16,8 @@ class App : Application() {
         private set
     lateinit var autoSync: AutoSyncEngine
         private set
+    lateinit var study: AppStudy
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -23,6 +26,7 @@ class App : Application() {
         sources = SourceRepository(this, prefs)
         player = PlayerController(this, prefs, sources)
         autoSync = AutoSyncEngine(this, player, prefs)
+        study = AppStudy(this)
     }
 
     companion object {

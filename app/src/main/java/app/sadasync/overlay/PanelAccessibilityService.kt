@@ -70,6 +70,12 @@ class PanelAccessibilityService : AccessibilityService() {
         if (!app.prefs.activated) return false
         val code = event.keyCode
 
+        // أزرار يرسلها التطبيق نفسه إلى قائمة الريسيفر: لا نلتقطها
+        if (app.autoSync.control.isInjectedKey(code)) return false
+
+        // أثناء دراسة تطبيق آخر تمر كل الأزرار إليه
+        if (app.study.active) return false
+
         // نبتلع حدث الرفع (UP) المقابل لضغطة استهلكناها سابقًا
         if (event.action == KeyEvent.ACTION_UP && code == swallowUp) {
             swallowUp = -1

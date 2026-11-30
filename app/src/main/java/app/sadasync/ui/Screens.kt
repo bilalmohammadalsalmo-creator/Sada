@@ -664,6 +664,8 @@ private fun DiagnosticsTab() {
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PageHeader(SadaIcon.Pulse, "التشخيص", "إن لم تعمل المزامنة، هنا تعرف أي جزء ناقص")
 
+        StudyCard()
+
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             StatusTile(
                 SadaIcon.Library, "صوتك (التعليق)",
@@ -682,6 +684,7 @@ private fun DiagnosticsTab() {
             Text("إصدار التطبيق: ${BuildConfig.VERSION_NAME}", fontSize = 18.sp)
             Text("الالتقاط: ${eng.capture}", fontSize = 18.sp)
             Text("التحكم بالريسيفر: ${eng.control}", fontSize = 18.sp)
+            Text("كتم القناة — ${app.autoSync.muteReport}", fontSize = 18.sp)
         }
 
         SadaCard(Modifier.fillMaxWidth()) {

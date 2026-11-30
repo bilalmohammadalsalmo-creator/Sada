@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 data class EngineUi(
@@ -63,6 +64,8 @@ class AutoSyncEngine(
         private const val CALIB_MIN_NS = 6_500_000_000L
         private const val CALIB_MAX_NS = 12_000_000_000L
         private const val CALIB_Z = 20f
+        private const val CALIB_SILENT_LIMIT_NS = 75_000_000_000L
+        private const val SETTLE_MS = 3_000
     }
 
     val chanEnv = EnvelopeStore(180)
@@ -130,7 +133,18 @@ class AutoSyncEngine(
 
     /** اختيار المستخدم بزر الكتم (true = القناة مكتومة)، أو null = تلقائي. */
     private var channelChoice: Boolean? = null
+    private var wasLocked = false
     private var lastAction = ""
+
+    /**
+     * قيمة تأخير الصورة المحفوظة ضبطناها بأنفسنا على القناة الحالية. تغيير القناة أو توقف التعليق يلغي
+     * الثقة بها، لأن الريسيفر قد يكون غيّرها.
+     */
+    @Volatile
+    private var videoTrusted = false
+
+    /** أي طرق كتم القناة قبلها الجهاز (للتشخيص). */
+    val muteReport: String get() = channelMute.report
 
     val running: Boolean get() = job?.isActive == true
 
@@ -179,7 +193,11 @@ class AutoSyncEngine(
             gaveUp = true
             want = false
         }
+        // نتيجة مزامنة جديدة: نعود للتوجيه التلقائي (التعليق وحده) حتى لو ضُغط زر الكتم سابقًا
+        if (locked && !wasLocked) channelChoice = null
+        wasLocked = locked
         if (want && !measuring) {
+            channelChoice = null // القياس يحتاج صوت القناة مسموعًا
             measuringSinceNs = now
             if (needCalib) {
                 calibrating = true
@@ -197,13 +215,18 @@ class AutoSyncEngine(
         }
         // توقف التعليق والمستخدم كان كاتمًا القناة: تبقى مكتومة (بكتم النظام العادي) حتى يضغط زر الكتم
         val keepMuted = !playing && channelChoice == true
-        if (!playing) channelChoice = null
+        if (!playing) {
+            channelChoice = null
+            videoTrusted = false
+        }
         val auto = if (want) calibrating else !tapping && (!enabled || manualDone || (echoAvailable() && locked))
         val mute = playing && (channelChoice ?: auto)
         if (mute != channelMuted) {
             channelMuted = mute
             channelMuteOk = channelMute.set(mute)
             if (!channelMuteOk) note("تعذّر كتم صوت القناة على هذا الجهاز")
+        } else if (mute) {
+            channelMute.keepMuted()
         }
         if (keepMuted) channelMute.systemMute()
     }
@@ -259,9 +282,20 @@ class AutoSyncEngine(
         usingEcho = false
     }
 
+    /** يترك صوت القناة والتقاطه تمامًا (دون تغيير التفضيل) ريثما ندرس تطبيقًا آخر. */
+    fun releaseForStudy() {
+        cancel()
+        synchronized(this) {
+            channelChoice = null
+            channelMuted = false
+            channelMute.forceAudible()
+        }
+    }
+
     /** يبدأ القياس من الصفر (زر "مزامنة الآن"). */
     fun resync() {
         needCalib = true
+        synchronized(this) { channelChoice = null }
         if (measuring) restartCalibration()
         allowMeasuring()
         synchronized(brain) { brain.reset(System.nanoTime()) }
@@ -270,6 +304,7 @@ class AutoSyncEngine(
 
     /** يُستدعى عند تغيير القناة على الريسيفر: التأخير السابق انتهى ومحتوى القناة تغيّر. */
     fun onChannelChange() {
+        videoTrusted = false
         if (!running) return
         allowMeasuring()
         synchronized(brain) { brain.onChannelRestart(System.nanoTime() + 1_500_000_000L) }
@@ -305,6 +340,11 @@ class AutoSyncEngine(
         val minLag = -rate / 2
         val maxLag = 3 * rate
         val wStart = PcmStore.indexOf(now - 600_000_000L) - w
+        // صوتنا لم يبدأ بعد (تحميل، أو تأخير كبير ما زال يمتلئ): لا نحتسب هذه المدة من مهلة المعايرة
+        if (now - measuringSinceNs < CALIB_SILENT_LIMIT_NS && pc.refPcm.read(wStart, w).all { abs(it) < 50f }) {
+            synchronized(this) { if (calibStartNs == started) calibStartNs = now }
+            return
+        }
         val peak = AudioMatcher.match(
             AudioMatcher.whiten(chanPcm.read(wStart, w)),
             AudioMatcher.whiten(pc.refPcm.read(wStart - maxLag, w + maxLag - minLag)),
@@ -391,19 +431,56 @@ class AutoSyncEngine(
 
     // ------------------------------------------------------------ التنفيذ
 
+    /** نتحكم بتأخير الصورة بقيمة مطلقة (قائمة الريسيفر)، وإلا بالإيقاف المؤقت. */
+    private fun absoluteVideo() = prefs.videoDelayViaMenu && prefs.adbPortFound > 0
+
     private suspend fun execute(a: SyncBrain.Action) {
+        val have = pc.ui.value.delayMs
         when (a) {
-            is SyncBrain.Action.DelayAudio -> applyAudioDelta(a.ms, "تأخير صوتك ${a.ms} م.ث")
+            is SyncBrain.Action.DelayAudio -> {
+                val step = if (absoluteVideo()) {
+                    DelayPlan.early(a.ms, have, prefs.videoDelayMs, videoTrusted)
+                } else null
+                if (step is DelayPlan.Step.Video) applyVideo(step)
+                else applyAudioDelta(a.ms, "تأخير صوتك ${a.ms} م.ث")
+            }
             is SyncBrain.Action.DelayVideo -> {
-                val have = pc.ui.value.delayMs
                 if (have >= a.rawOffsetMs) {
-                    // صوتك مؤخَّر أصلًا: يكفي تقليل تأخيره بدل إيقاف الصورة
+                    // صوتك مؤخَّر أصلًا: يكفي تقليل تأخيره بدل تأخير الصورة
                     applyAudioDelta(-a.rawOffsetMs, "تقليل تأخير صوتك ${a.rawOffsetMs} م.ث")
+                } else if (absoluteVideo()) {
+                    val step = DelayPlan.late(a.rawOffsetMs, a.ms, have, prefs.videoDelayMs, videoTrusted)
+                    if (step is DelayPlan.Step.Video) applyVideo(step)
+                    else synchronized(brain) {
+                        brain.onApplyFailed(System.nanoTime(), "الفرق أكبر من حد تأخير الصورة في الريسيفر")
+                    }
                 } else {
-                    delayVideo(a)
+                    pauseVideo(a)
                 }
             }
         }
+    }
+
+    /** يضبط تأخير الصورة (وتأخير صوتنا معه)، ثم ينتظر استقرار الريسيفر قبل أن يقيس من جديد. */
+    private suspend fun applyVideo(step: DelayPlan.Step.Video) {
+        publish()
+        val before = if (videoTrusted) prefs.videoDelayMs else 0
+        val r = control.setVideoDelay(step.videoMs)
+        if (!r.ok) {
+            videoTrusted = false
+            synchronized(brain) { brain.onApplyFailed(System.nanoTime(), "تعذّر ضبط تأخير الصورة: ${r.error}") }
+            return
+        }
+        videoTrusted = true
+        if (step.audioMs != pc.ui.value.delayMs) {
+            pc.setDelay(step.audioMs)
+            synchronized(brain) { brain.onAudioShifted(System.nanoTime()) }
+        }
+        extendMeasuring()
+        // الريسيفر يجمّد الصورة وصوتها حتى يملأ التأخير الجديد، فلا نقيس قبل ذلك
+        val settleMs = abs(r.appliedMs - before) + SETTLE_MS
+        synchronized(brain) { brain.onVideoShifted(System.nanoTime() + settleMs * 1_000_000L) }
+        note("تأخير الصورة صار ${r.appliedMs / 1000.0} ث (قائمة الريسيفر)")
     }
 
     // اختبار الإيقاف المؤقت من شاشة التشخيص: يعمل في نطاق المحرك كي لا يُلغى إذا تغيّرت الشاشة
@@ -450,11 +527,13 @@ class AutoSyncEngine(
                     pc.setDelay(have - offsetMs)
                     note("يدوي: تقليل تأخير صوتك ${offsetMs} م.ث")
                 }
-                prefs.videoDelayViaMenu && prefs.adbPortFound > 0 -> {
+                absoluteVideo() -> {
                     // الصورة تتأخر عبر قائمة الريسيفر بخطوات 0.5 ث: نضيف الفرق المقاس إلى التأخير الحالي،
                     // ويُعوَّض الفائض (بسبب التقريب لأعلى) بتأخير صوتنا.
-                    val addMs = ((offsetMs + 499) / 500) * 500
-                    val r = control.setVideoDelay(prefs.videoDelayMs + addMs)
+                    val addMs = DelayPlan.roundUp(offsetMs)
+                    val base = if (videoTrusted) prefs.videoDelayMs else 0
+                    val r = control.setVideoDelay(base + addMs)
+                    videoTrusted = r.ok
                     if (!r.ok) {
                         note("تعذّر ضبط تأخير الصورة: ${r.error}")
                     } else {
@@ -481,6 +560,7 @@ class AutoSyncEngine(
     fun resetVideoDelay() {
         scope.launch {
             val r = control.setVideoDelay(0)
+            videoTrusted = r.ok
             note(if (r.ok) "تأخير الصورة صُفّر" else "تعذّر التصفير: ${r.error}")
             publish()
         }
@@ -498,19 +578,8 @@ class AutoSyncEngine(
         note(text)
     }
 
-    private suspend fun delayVideo(a: SyncBrain.Action.DelayVideo) {
+    private suspend fun pauseVideo(a: SyncBrain.Action.DelayVideo) {
         publish()
-        if (prefs.videoDelayViaMenu && prefs.adbPortFound > 0) {
-            val r = control.setVideoDelay(prefs.videoDelayMs + a.ms)
-            if (!r.ok) {
-                synchronized(brain) { brain.onApplyFailed(System.nanoTime(), "تعذّر ضبط تأخير الصورة: ${r.error}") }
-                return
-            }
-            extendMeasuring()
-            synchronized(brain) { brain.onVideoShifted(System.nanoTime() + 2_000_000_000L) }
-            note("تأخير الصورة صار ${r.appliedMs / 1000.0} ث (قائمة الريسيفر)")
-            return
-        }
         val r = control.pauseFor(a.ms.toLong())
         if (!r.ok) {
             synchronized(brain) { brain.onApplyFailed(System.nanoTime(), "تعذّر التحكم بالريسيفر: ${r.error}") }

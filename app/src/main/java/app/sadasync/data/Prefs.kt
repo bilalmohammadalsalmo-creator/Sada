@@ -76,6 +76,11 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("vd_ms", 0)
         set(v) = sp.edit().putInt("vd_ms", v).apply()
 
+    /** التطبيق فعّل كتم صوت القناة على مستوى الجهاز (يُلغى عند التشغيل التالي إن أُغلق وهو كاتم). */
+    var deviceMuted: Boolean
+        get() = sp.getBoolean("device_muted", false)
+        set(v) = sp.edit().putBoolean("device_muted", v).apply()
+
     /** زر الإيقاف المؤقت والاستئناف المرسلان للريسيفر. الافتراضي: تشغيل/إيقاف (يعمل كمبدّل). */
     var pauseKey: Int
         get() = sp.getInt("pause_key", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)

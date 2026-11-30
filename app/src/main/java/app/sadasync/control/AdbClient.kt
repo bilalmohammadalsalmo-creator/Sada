@@ -5,6 +5,7 @@ import java.io.Closeable
 import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.math.BigInteger
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -163,6 +164,37 @@ class AdbClient(private val keyFile: File, private val keyName: String = "sada@r
                             // الجهاز يرفض أو أنهى الأمر
                             send(A_CLSE, local, m.arg0)
                             return out.toString(Charsets.UTF_8.name())
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+
+        /**
+         * يشغّل أمرًا ويمرّر خرجه الخام (ملفات ثنائية) إلى [sink] دون جمعه في الذاكرة. خدمة exec: لا تحوّل
+         * نهايات الأسطر. يعيد عدد البايتات المستلمة.
+         */
+        fun exec(cmd: String, sink: OutputStream): Long {
+            val local = nextLocalId++
+            send(A_OPEN, local, 0, ("exec:$cmd\u0000").toByteArray())
+            var total = 0L
+            while (true) {
+                val m = read()
+                when (m.cmd) {
+                    A_WRTE -> {
+                        if (m.arg1 == local) {
+                            sink.write(m.data)
+                            total += m.data.size
+                        }
+                        // الرد بعد الكتابة: الجهاز لا يرسل الدفعة التالية قبله
+                        send(A_OKAY, m.arg1, m.arg0)
+                    }
+                    A_CLSE -> {
+                        if (m.arg1 == local || m.arg1 == 0) {
+                            send(A_CLSE, local, m.arg0)
+                            sink.flush()
+                            return total
                         }
                     }
                     else -> Unit

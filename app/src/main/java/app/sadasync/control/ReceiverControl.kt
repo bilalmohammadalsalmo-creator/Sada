@@ -48,6 +48,11 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
     /** نتيجة إيقاف مؤقت: وقتا إرسال الأمرين على ساعة nanoTime. */
     class PauseResult(val ok: Boolean, val startNs: Long, val resumeNs: Long, val error: String = "")
 
+    private companion object {
+        /** أزرار قائمة تأخير الصورة: Audio، الأحمر، يسار، يمين، موافق، رجوع. */
+        val MENU_KEYS = intArrayOf(222, 183, 21, 22, 23, 4)
+    }
+
     private val adb = AdbClient(File(ctx.filesDir, "adbkey"))
 
     @Volatile
@@ -267,6 +272,16 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
 
     private val vdLock = kotlinx.coroutines.sync.Mutex()
 
+    @Volatile
+    private var injectingUntilNs = Long.MIN_VALUE
+
+    /**
+     * هل نرسل الآن أزرار قائمة تأخير الصورة؟ عندها تتركها خدمة الأزرار تمر إلى الريسيفر، وإلا التقطتها
+     * لوحة صدى المفتوحة فغيّرت إعداداتها بدل أن تصل القائمة.
+     */
+    fun isInjectedKey(code: Int): Boolean = injectingUntilNs != Long.MIN_VALUE &&
+        System.nanoTime() < injectingUntilNs && code in MENU_KEYS
+
     /**
      * يضبط تأخير الصورة في قائمة الريسيفر الأصلية إلى [totalMs] (يُقرَّب إلى مضاعف 500 م.ث لأعلى):
      * Audio مرتين ← الأحمر «Delay» ← يسار ×N للتصفير ← يمين بعدد الخطوات ← رجوع ×2.
@@ -277,6 +292,7 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
             if (port <= 0) return@withContext VideoDelayResult(false, 0, "نفّذ «طلب وصول الريسيفر» أولًا")
             val steps = ((totalMs + 499) / 500).coerceIn(0, 120) // حتى 60 ث
             try {
+                injectingUntilNs = System.nanoTime() + 60_000_000_000L
                 adb.connect(host = prefs.adbHost, port = port, authWaitMs = 8_000).use { c ->
                     c.setTimeout(30_000) // أوامر طويلة: حتى 120 ضغطة
                     fun keys(vararg k: Int) { c.shell("input keyevent " + k.joinToString(" ")) }
@@ -293,6 +309,9 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                 VideoDelayResult(true, steps * 500)
             } catch (e: Exception) {
                 VideoDelayResult(false, 0, e.message ?: e.javaClass.simpleName)
+            } finally {
+                // مهلة قصيرة حتى تصل آخر الأزرار
+                injectingUntilNs = System.nanoTime() + 700_000_000L
             }
         }
     }

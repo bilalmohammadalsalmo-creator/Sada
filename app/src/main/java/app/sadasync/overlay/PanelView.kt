@@ -110,7 +110,11 @@ class PanelView(ctx: Context) : View(ctx) {
                 onCenter = { e.control.startTvTest(2500); true }, // تُغلق اللوحة ثم يعمل الاختبار والقناة ظاهرة
             ),
             Row(
-                "تصفير تأخير الصورة", { "اضغط" },
+                "تصفير تأخير الصورة",
+                {
+                    val ms = app.prefs.videoDelayMs
+                    if (ms > 0) String.format(Locale.US, "آخر ضبط %.1f ث", ms / 1000.0) else "اضغط"
+                },
                 onCenter = { e.resetVideoDelay(); true },
             ),
             Row(
