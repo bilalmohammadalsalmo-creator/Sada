@@ -1,47 +1,78 @@
 package app.sadasync.sync
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import app.sadasync.data.Prefs
 import app.sadasync.util.AppLog
-import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * يكتم صوت القناة بينما يبقى التعليق (على مسار المنبّه) مسموعًا، بثلاث طرق معًا لأن صوت التونر على بعض
- * الريسيفرات لا يتبع مستوى الوسائط:
- *  1) إنزال صوت الوسائط (STREAM_MUSIC) إلى صفر.
- *  2) أمر كتم صوت التلفزيون في طبقة الصوت (hal_param_tv_mute).
- *  3) كتم Amlogic (TvControlManager.SetAmAudioPreMute) إن وُجد.
- * مستوى الصوت السابق وحالة كتم الجهاز تُحفظ لتُستعاد حتى لو أُغلق التطبيق وهو كاتم.
+ * يكتم صوت القناة وحده بمستوى صوت التلفزيون في طبقة الصوت (hal_param_dtv_audio_volume)، وهي الطريقة
+ * التي ظهر في سجل الريسيفر أنها تكتم القناة فعلًا. تحتاج إذن MODIFY_AUDIO_SETTINGS، وبدونه يتجاهلها
+ * النظام بصمت.
+ *
+ * لا نستعمل مستوى الوسائط (STREAM_MUSIC): على Android TV كل المستويات مربوطة به، فإنزاله يُسكت تعليقنا
+ * ولا يمس صوت القناة.
+ *
+ * [systemVolume] تقرأ آخر مستوى أرسله النظام نفسه للقناة (عبر ADB) لنعيده كما كان.
  */
-class ChannelMute(ctx: Context, private val prefs: Prefs) {
+class ChannelMute(
+    private val ctx: Context,
+    private val prefs: Prefs,
+    private val systemVolume: () -> Int?,
+) {
     private val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-    private companion object {
-        const val REASSERT_NS = 2_000_000_000L
-        val JARS = listOf(
-            "/system/framework/droidlogic-tv.jar", "/vendor/framework/droidlogic-tv.jar",
-            "/vendor/framework/droidlogic.tv.software.core.jar", "/system/framework/droidlogic.jar",
-        )
+    companion object {
+        private const val KEY = "hal_param_dtv_audio_volume"
+
+        /** النظام يعيد رفع الصوت عند تغيير القناة أو ضغط أزرار الصوت، فنكرر الكتم. */
+        private const val REASSERT_NS = 1_500_000_000L
+
+        /** إن لم نعرف المستوى السابق. أي ضغطة على أزرار الصوت تعيد مستوى النظام. */
+        private const val DEFAULT_VOLUME = 20
+
+        private val REPLY = Regex("$KEY=(\\d+)")
+        private val HISTORY = Regex("(\\d\\d-\\d\\d [\\d:.]+) +UID +(\\d+),.*$KEY=(\\d+)")
+
+        fun parseVolume(reply: String?): Int? =
+            REPLY.find(reply.orEmpty())?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..100 }
+
+        /**
+         * من سجل أوامر الصوت في dumpsys media.audio_flinger: أحدث مستوى غير صفري أرسله النظام
+         * (رقم مستخدم أقل من 10000، أي ليس تطبيقًا مثلنا).
+         */
+        fun lastSystemVolume(history: String): Int? = history.lineSequence()
+            .mapNotNull { HISTORY.find(it) }
+            .filter { (it.groupValues[2].toIntOrNull() ?: Int.MAX_VALUE) < 10_000 }
+            .mapNotNull { m -> m.groupValues[3].toIntOrNull()?.takeIf { it in 1..100 }?.let { m.groupValues[1] to it } }
+            .maxByOrNull { it.first }
+            ?.second
     }
 
-    /** خيط مستقل: نداء Amlogic قد يتعلّق على بعض الأجهزة، فلا نعلّق معه الواجهة. */
-    private val vendor = Executors.newSingleThreadExecutor { r -> Thread(r, "sada-mute").apply { isDaemon = true } }
+    /** قراءة مستوى النظام تمر عبر ADB: لا نعلّق معها الواجهة. */
+    private val reader = Executors.newSingleThreadExecutor { r -> Thread(r, "sada-mute").apply { isDaemon = true } }
 
     @Volatile
-    private var halState = "لم يُجرَّب"
+    private var sendState = "لم يُجرَّب"
 
-    @Volatile
-    private var amlState = "لم يُجرَّب"
+    private var lastSendNs = 0L
 
-    private var lastDeviceNs = 0L
+    init {
+        restoreMediaVolume()
+    }
 
-    /** أي طرق الكتم قبلها الجهاز (للتشخيص). */
+    private fun allowed() =
+        ctx.checkSelfPermission(Manifest.permission.MODIFY_AUDIO_SETTINGS) == PackageManager.PERMISSION_GRANTED
+
+    /** حالة الكتم (للتشخيص). */
     val report: String
-        get() = "مستوى الوسائط: ${if (volumeSilent()) "صفر" else "مرفوع"} · أمر الصوت: $halState · Amlogic: $amlState"
+        get() = "إذن تعديل الصوت: ${if (allowed()) "موجود" else "مفقود"} · أمر القناة: $sendState · " +
+            "المستوى المحفوظ: ${prefs.channelVolume.takeIf { it > 0 } ?: "—"}"
 
-    private fun volumeSilent(): Boolean = try {
+    private fun streamSilent(): Boolean = try {
         val stream = AudioManager.STREAM_MUSIC
         am.isStreamMute(stream) || am.getStreamVolume(stream) == 0
     } catch (e: Exception) {
@@ -49,107 +80,92 @@ class ChannelMute(ctx: Context, private val prefs: Prefs) {
     }
 
     /** هل صوت القناة مكتوم الآن (من التطبيق أو من زر النظام)؟ */
-    fun isMuted(): Boolean = prefs.deviceMuted || volumeSilent()
+    fun isMuted(): Boolean = prefs.deviceMuted || streamSilent()
 
-    /** كتم النظام العادي (يفكّه زر الكتم حتى لو لم يكن التعليق يعمل). */
-    fun systemMute(): Boolean = try {
-        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
-        true
-    } catch (e: Exception) {
-        AppLog.d("system mute failed: $e")
-        false
-    }
-
-    /** طلب صريح من المستخدم بإسماع القناة: يلغي كتم النظام أيضًا ولا يترك المستوى صفرًا. */
-    fun forceAudible(): Boolean = try {
-        val stream = AudioManager.STREAM_MUSIC
-        set(false)
-        am.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0)
-        if (am.getStreamVolume(stream) == 0) {
-            am.setStreamVolume(stream, (am.getStreamMaxVolume(stream) / 2).coerceAtLeast(1), 0)
+    /** طلب صريح من المستخدم بإسماع القناة: يلغي كتم النظام أيضًا. */
+    fun forceAudible(): Boolean {
+        val ok = set(false)
+        try {
+            val stream = AudioManager.STREAM_MUSIC
+            if (streamSilent()) {
+                am.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0)
+                if (am.getStreamVolume(stream) == 0) {
+                    am.setStreamVolume(stream, (am.getStreamMaxVolume(stream) / 2).coerceAtLeast(1), 0)
+                }
+            }
+        } catch (e: Exception) {
+            AppLog.d("unmute failed: $e")
         }
-        true
-    } catch (e: Exception) {
-        AppLog.d("unmute failed: $e")
-        false
+        return ok
     }
 
-    /** يعيد false إن لم يستطع الجهاز تنفيذ أي طريقة يمكن التأكد منها. */
+    /** يعيد false إن لم يقبل الجهاز الأمر. لا نرفع صوت القناة إلا إذا كنا نحن من كتمه. */
+    @Synchronized
     fun set(muted: Boolean): Boolean {
-        setDevice(muted)
-        return setVolume(muted)
-    }
-
-    /**
-     * تُستدعى باستمرار ما دام المطلوب كتمًا: الريسيفر قد يعيد رفع الصوت أو يلغي أمر الكتم
-     * (تغيير مسار الصوت، أزرار الصوت).
-     */
-    fun keepMuted() {
-        if (!volumeSilent()) setVolume(true)
-        if (System.nanoTime() - lastDeviceNs > REASSERT_NS) setDevice(true)
-    }
-
-    private fun setVolume(muted: Boolean): Boolean = try {
-        val stream = AudioManager.STREAM_MUSIC
         if (muted) {
-            if (am.isVolumeFixed) {
-                false
-            } else {
-                val cur = am.getStreamVolume(stream)
-                if (cur > 0) {
-                    prefs.savedChannelVolume = cur
-                    am.setStreamVolume(stream, 0, 0)
-                }
-                am.getStreamVolume(stream) == 0
+            if (!prefs.deviceMuted) {
+                rememberVolume()
+                prefs.deviceMuted = true
             }
-        } else {
-            val saved = prefs.savedChannelVolume
-            if (saved > 0) {
-                if (am.getStreamVolume(stream) == 0) am.setStreamVolume(stream, saved, 0)
-                prefs.savedChannelVolume = -1
-            }
-            true
+            return send(0)
         }
-    } catch (e: Exception) {
-        AppLog.d("channel mute failed: $e")
+        if (!prefs.deviceMuted) return true
+        prefs.deviceMuted = false
+        val level = prefs.channelVolume.takeIf { it > 0 } ?: DEFAULT_VOLUME
+        val ok = send(level)
+        // قد يكون المستخدم غيّر المستوى أثناء الكتم: نصححه بآخر ما أرسله النظام
+        reader.execute { systemVolume()?.let { correct(it, level) } }
+        return ok
+    }
+
+    /** تُستدعى باستمرار ما دام المطلوب كتمًا. */
+    @Synchronized
+    fun keepMuted() {
+        if (prefs.deviceMuted && System.nanoTime() - lastSendNs >= REASSERT_NS) send(0)
+    }
+
+    private fun rememberVolume() {
+        try {
+            parseVolume(am.getParameters(KEY))?.let { prefs.channelVolume = it }
+        } catch (e: Throwable) {
+            AppLog.d("read channel volume failed: $e")
+        }
+        reader.execute { systemVolume()?.let { remember(it) } }
+    }
+
+    @Synchronized
+    private fun remember(volume: Int) {
+        prefs.channelVolume = volume
+    }
+
+    @Synchronized
+    private fun correct(volume: Int, sent: Int) {
+        prefs.channelVolume = volume
+        if (!prefs.deviceMuted && volume != sent) send(volume)
+    }
+
+    private fun send(volume: Int): Boolean = try {
+        lastSendNs = System.nanoTime()
+        am.setParameters("$KEY=$volume")
+        val ok = allowed()
+        sendState = if (ok) "أُرسل ($volume)" else "مرفوض"
+        ok
+    } catch (e: Throwable) {
+        AppLog.d("channel volume failed: $e")
+        sendState = "فشل"
         false
     }
 
-    /** كتم الجهاز نفسه. لا نلغيه إلا إذا كنا نحن من فعّله. */
-    private fun setDevice(muted: Boolean) {
-        if (!muted && !prefs.deviceMuted) return
-        if (prefs.deviceMuted != muted) prefs.deviceMuted = muted
-        lastDeviceNs = System.nanoTime()
-        val v = if (muted) 1 else 0
-        halState = try {
-            am.setParameters("hal_param_tv_mute=$v")
-            "أُرسل"
-        } catch (e: Throwable) {
-            AppLog.d("hal tv mute failed: $e")
-            "رُفض"
-        }
-        vendor.execute { amlogicMute(v) }
-    }
-
-    private fun amlogicMute(v: Int) {
-        amlState = try {
-            val paths = JARS.filter { File(it).exists() }
-            if (paths.isEmpty()) {
-                "غير موجود"
-            } else {
-                val cls = dalvik.system.PathClassLoader(paths.joinToString(":"), ClassLoader.getSystemClassLoader())
-                    .loadClass("com.droidlogic.app.tv.TvControlManager")
-                val method = cls.methods.first {
-                    it.name.equals("SetAmAudioPreMute", true) && it.parameterTypes.size == 1
-                }
-                val tv = cls.getMethod("getInstance").invoke(null)
-                val arg: Any = if (method.parameterTypes[0] == java.lang.Boolean.TYPE) v == 1 else v
-                method.invoke(tv, arg)
-                "أُرسل"
-            }
-        } catch (e: Throwable) {
-            AppLog.d("amlogic mute failed: $e")
-            "غير متاح"
+    /** النسخ السابقة كانت تنزل مستوى الوسائط إلى صفر؛ نعيده إن بقي كذلك. */
+    private fun restoreMediaVolume() {
+        val saved = prefs.savedChannelVolume
+        if (saved <= 0) return
+        try {
+            val stream = AudioManager.STREAM_MUSIC
+            if (am.getStreamVolume(stream) == 0) am.setStreamVolume(stream, saved, 0)
+            prefs.savedChannelVolume = -1
+        } catch (e: Exception) {
+            AppLog.d("restore media volume failed: $e")
         }
     }
 }

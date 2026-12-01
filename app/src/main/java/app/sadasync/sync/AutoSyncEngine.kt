@@ -97,7 +97,7 @@ class AutoSyncEngine(
     private var usingEcho = false
 
     // ---- التقاط Echo يسمع خرج الريسيفر كله (ومنه تعليقنا)، لذلك نقيس في فترات يكون فيها التعليق صامتًا
-    private val channelMute = ChannelMute(ctx, prefs)
+    private val channelMute = ChannelMute(ctx, prefs) { control.channelVolume() }
 
     /** نقيس الآن: التعليق صامت والقناة مسموعة. */
     @Volatile
@@ -136,6 +136,14 @@ class AutoSyncEngine(
     private var wasLocked = false
     private var lastAction = ""
 
+    /** كتم المستخدم القناة والتعليق متوقف: يبقى حتى يضغط زر الكتم أو رفع الصوت. */
+    @Volatile
+    private var idleMute = false
+
+    /** اختبار الكتم من اللوحة: القناة مكتومة حتى هذا الوقت. */
+    @Volatile
+    private var muteTestUntilNs = 0L
+
     /**
      * قيمة تأخير الصورة المحفوظة ضبطناها بأنفسنا على القناة الحالية. تغيير القناة أو توقف التعليق يلغي
      * الثقة بها، لأن الريسيفر قد يكون غيّرها.
@@ -165,20 +173,35 @@ class AutoSyncEngine(
     /** هل القناة مكتومة الآن (من التطبيق أو من النظام)؟ */
     val channelIsMuted: Boolean get() = channelMute.isMuted()
 
+    /** القناة مكتومة بطلب المستخدم والتعليق متوقف (فنلتقط زر الكتم كي يفكها). */
+    val channelHeldMuted: Boolean get() = idleMute
+
     /**
-     * زر الكتم (في الريموت أثناء التعليق، أو من اللوحة في أي وقت): يبدّل صوت القناة فقط ولا يمس التعليق.
+     * زر الكتم (في الريموت أو من اللوحة): يبدّل صوت القناة فقط ولا يمس التعليق.
      * يعيد false إن لم يستطع الجهاز تنفيذ الكتم.
      */
     @Synchronized
     fun toggleChannelMute(): Boolean {
         val mute = !channelIsMuted
-        if (!pc.ui.value.playing) {
-            return if (mute) channelMute.systemMute() else channelMute.forceAudible()
-        }
-        channelChoice = mute
+        if (pc.ui.value.playing) channelChoice = mute else idleMute = mute
         channelMuted = null // نطبّق الاختيار حتى لو تغيّر المستوى من خارج التطبيق
         updateRoute()
         return if (mute) channelMuteOk else channelMute.forceAudible()
+    }
+
+    /** رفع المستخدم الصوت والتعليق متوقف: نترك القناة تُسمع. */
+    @Synchronized
+    fun releaseIdleMute() {
+        idleMute = false
+        updateRoute()
+    }
+
+    /** يكتم القناة ست ثوانٍ ثم يعيدها، كي يتأكد المستخدم أن الكتم يعمل على جهازه. */
+    fun testChannelMute(initialDelayMs: Long) {
+        scope.launch {
+            delay(initialDelayMs)
+            muteTestUntilNs = System.nanoTime() + 6_000_000_000L
+        }
     }
 
     @Synchronized
@@ -213,14 +236,16 @@ class AutoSyncEngine(
             voiceMuted = muteVoice
             pc.setMeasureMute(muteVoice)
         }
-        // توقف التعليق والمستخدم كان كاتمًا القناة: تبقى مكتومة (بكتم النظام العادي) حتى يضغط زر الكتم
-        val keepMuted = !playing && channelChoice == true
-        if (!playing) {
+        if (playing) {
+            idleMute = false
+        } else {
+            // توقف التعليق والمستخدم كان كاتمًا القناة: تبقى مكتومة حتى يضغط زر الكتم
+            if (channelChoice == true) idleMute = true
             channelChoice = null
             videoTrusted = false
         }
         val auto = if (want) calibrating else !tapping && (!enabled || manualDone || (echoAvailable() && locked))
-        val mute = playing && (channelChoice ?: auto)
+        val mute = now < muteTestUntilNs || if (playing) channelChoice ?: auto else idleMute
         if (mute != channelMuted) {
             channelMuted = mute
             channelMuteOk = channelMute.set(mute)
@@ -228,7 +253,6 @@ class AutoSyncEngine(
         } else if (mute) {
             channelMute.keepMuted()
         }
-        if (keepMuted) channelMute.systemMute()
     }
 
     /** تغيّر شيء: يحق لنا القياس من جديد. */
@@ -287,6 +311,8 @@ class AutoSyncEngine(
         cancel()
         synchronized(this) {
             channelChoice = null
+            idleMute = false
+            muteTestUntilNs = 0L
             channelMuted = false
             channelMute.forceAudible()
         }

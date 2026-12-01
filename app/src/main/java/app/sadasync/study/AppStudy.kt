@@ -124,24 +124,44 @@ class AppStudy(private val app: App) {
         }
     }
 
+    /** ينسخ كود تطبيقات الريسيفر نفسه (بلا بيانات) لمعرفة الأمر الذي يؤخّر به الصورة. */
+    fun copyReceiverCode() = task("جارٍ نسخ ملفات الريسيفر (قد يأخذ دقيقة)…") {
+        val name = "receiver-" + SimpleDateFormat("MMdd-HHmm", Locale.US).format(Date()) + ".tar.gz"
+        connect().use { c ->
+            c.setTimeout(180_000)
+            c.shell("mkdir -p $WORK")
+            pushScript(c, "receiver.sh", "receiver.sh")
+            val last = c.shell("sh $WORK/receiver.sh $name 2>&1").trim().lines().last().trim()
+            check(last.startsWith("done ")) { last.removePrefix("error").trim().takeLast(200).ifEmpty { "تعذّر النسخ" } }
+            val mb = (last.substringAfterLast(' ').toLongOrNull() ?: 0L) / 1_048_576.0
+            say("✔ جاهز: $name (${"%.1f".format(Locale.US, mb)} MB)\nاضغط «تنزيل على الموبايل».")
+        }
+    }
+
+    /** ينقل سكربتًا من ملفات التطبيق إلى مجلد العمل على الريسيفر. */
+    private fun pushScript(c: AdbClient.Connection, asset: String, name: String) {
+        val script = app.assets.open(asset).use { it.readBytes() }
+        c.shell("rm -f $WORK/$name.b64")
+        // على دفعات: أوامر ADB الطويلة جدًا يرفضها بعض الأجهزة
+        for (part in Base64.getEncoder().encodeToString(script).chunked(2000)) {
+            c.shell("echo $part >> $WORK/$name.b64")
+        }
+        c.shell("base64 -d $WORK/$name.b64 > $WORK/$name")
+        val size = c.shell("stat -c %s $WORK/$name").trim()
+        check(size == script.size.toString()) { "تعذّر نقل السكربت ($size)" }
+    }
+
     fun startRecording(target: Target) = task("جارٍ تجهيز التسجيل…") {
         val pkg = checkedPackage(target.pkg)
         // نوقف صدى كليًا كي لا يتدخل في صوت القناة أو التقاطه أثناء عمل التطبيق الآخر
         app.player.stop()
         delay(500)
         app.autoSync.releaseForStudy()
-        val script = app.assets.open("study.sh").use { it.readBytes() }
         val name = "study-$pkg-" + SimpleDateFormat("MMdd-HHmm", Locale.US).format(Date())
         connect().use { c ->
             check(!c.shell(STATUS).contains(ALIVE)) { "يوجد تسجيل يعمل. اضغط «أوقف التسجيل» أولًا" }
-            c.shell("mkdir -p $WORK && rm -f $WORK/run.b64 $WORK/state")
-            // على دفعات: أوامر ADB الطويلة جدًا يرفضها بعض الأجهزة
-            for (part in Base64.getEncoder().encodeToString(script).chunked(2000)) {
-                c.shell("echo $part >> $WORK/run.b64")
-            }
-            c.shell("base64 -d $WORK/run.b64 > $WORK/run.sh")
-            val size = c.shell("stat -c %s $WORK/run.sh").trim()
-            check(size == script.size.toString()) { "تعذّر نقل سكربت التسجيل ($size)" }
+            c.shell("mkdir -p $WORK && rm -f $WORK/state")
+            pushScript(c, "study.sh", "run.sh")
             // setsid يفصل التسجيل عن الاتصال فيستمر بعد إغلاقه؛ sleep يمهله لينفصل قبل أن ينتهي الأمر
             c.shell("setsid sh $WORK/run.sh $pkg $MAX_SEC $name > $WORK/run.log 2>&1 < /dev/null & sleep 1")
             delay(2_500)

@@ -47,6 +47,7 @@ fun StudyCard() {
                 "3) اضغط «ابدأ التسجيل»، وفي التطبيق الآخر: شغّل المزامنة وانتظر حتى تتطابق، " +
                 "ثم اقطع الصوتية 20 ثانية وأعدها، ثم اضغط زر الكتم مرتين بينهما 10 ثوانٍ، واتركه دقيقتين.\n" +
                 "4) ارجع إلى هنا واضغط «أوقف التسجيل»، ثم «تنزيل على الموبايل».\n" +
+                "ملفات الريسيفر وحدها: اضغط «انسخ ملفات الريسيفر» ثم «تنزيل على الموبايل».\n" +
                 "قد يحوي التسجيل معلومات عن جهازك، فلا ترسله إلا لمن تثق به.",
             color = Muted, fontSize = 17.sp,
         )
@@ -71,6 +72,10 @@ fun StudyCard() {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TvButton("انسخ ملف التطبيق", icon = SadaIcon.Library) {
                 if (target != null) study.copyApk(target)
+            }
+            // لا يحتاج اختيار تطبيق ولا مباراة
+            TvButton("انسخ ملفات الريسيفر (لتأخير الصورة)", icon = SadaIcon.Library) {
+                study.copyReceiverCode()
             }
             TvButton(
                 if (recording != null) "أوقف التسجيل (${recording / 60}:${"%02d".format(recording % 60)})"

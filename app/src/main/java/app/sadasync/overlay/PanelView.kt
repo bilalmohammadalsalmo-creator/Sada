@@ -107,7 +107,8 @@ class PanelView(ctx: Context) : View(ctx) {
             ),
             Row(
                 "اختبار كتم صوت القناة", { "اضغط" },
-                onCenter = { e.control.startTvTest(2500); true }, // تُغلق اللوحة ثم يعمل الاختبار والقناة ظاهرة
+                // تُغلق اللوحة ثم تُكتم القناة ست ثوانٍ والصورة ظاهرة
+                onCenter = { e.testChannelMute(2500); true },
             ),
             Row(
                 "تصفير تأخير الصورة",
@@ -118,9 +119,9 @@ class PanelView(ctx: Context) : View(ctx) {
                 onCenter = { e.resetVideoDelay(); true },
             ),
             Row(
-                "تسجيل صوت القناة وسماعه", { "اضغط" },
+                "اختبار قراءة صوت التونر", { "اضغط" },
                 // تُغلق اللوحة ثم يعمل الاختبار والقناة ظاهرة؛ النتيجة في «التشخيص»
-                onCenter = { e.control.startEchoListen(2500, 10); true },
+                onCenter = { e.control.startDvbTest(2500); true },
             ),
             Row("إغلاق", { "" }, onCenter = { true }),
         )

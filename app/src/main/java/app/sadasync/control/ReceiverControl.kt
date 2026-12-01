@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.os.SystemClock
 import android.view.KeyEvent
 import app.sadasync.data.Prefs
+import app.sadasync.sync.ChannelMute
 import app.sadasync.util.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -509,6 +510,21 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
         sb.toString()
     }
 
+    /** آخر مستوى صوت أرسله النظام للقناة، من سجل أوامر الصوت. null إن تعذّرت القراءة. */
+    fun channelVolume(): Int? {
+        val port = prefs.adbPortFound
+        if (port <= 0) return null
+        return try {
+            adb.connect(host = prefs.adbHost, port = port, authWaitMs = 3_000).use { c ->
+                c.setTimeout(8_000)
+                ChannelMute.lastSystemVolume(c.shell("dumpsys media.audio_flinger | grep hal_param_dtv_audio_volume="))
+            }
+        } catch (e: Exception) {
+            AppLog.d("channel volume read failed: $e")
+            null
+        }
+    }
+
     /** اختبار قراءة صوت القناة من التونر: يشغّل العملية المساعدة بصلاحية shell ويعرض تقريرها. */
     fun startDvbTest(initialDelayMs: Long = 0) {
         if (probing.value) return
@@ -534,14 +550,47 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
         adb.connect(host = prefs.adbHost, port = port, authWaitMs = 15_000).use { c ->
             c.setTimeout(40_000)
             val lvl = c.shell("cat /sys/class/dmx/dump_av_level 2>&1")
-            val pid = Regex("audio info:?\\s*pid:0x([0-9a-fA-F]+)").find(lvl)?.groupValues?.get(1)?.toIntOrNull(16) ?: -1
+            // رقم مسار الصوت الذي أرسله النظام لطبقة الصوت عند تشغيل القناة، وإلا من تقرير الديمَكس
+            val sent = c.shell("dumpsys media.audio_flinger | grep hal_param_dtv_audio_id= | tail -n 40")
+            val pid = Regex("(\\d\\d-\\d\\d [\\d:.]+) .*hal_param_dtv_audio_id=(\\d+)").findAll(sent)
+                .maxByOrNull { it.groupValues[1] }?.groupValues?.get(2)?.toIntOrNull()
+                ?: Regex("audio info:?\\s*pid:0x([0-9a-fA-F]+)").find(lvl)?.groupValues?.get(1)?.toIntOrNull(16)
+                ?: -1
             sb.appendLine("ABI: " + (if (is64) "64-bit" else "32-bit") + " · مكتبة: " + c.shell("ls -l $lib 2>&1").trim().take(80))
-            sb.appendLine("PID الصوت من dump_av_level: " + (if (pid > 0) "0x" + Integer.toHexString(pid) else "غير معروف"))
+            sb.appendLine("PID صوت القناة: " + (if (pid > 0) "0x" + Integer.toHexString(pid) else "غير معروف"))
             sb.appendLine()
             val out = c.shell("CLASSPATH=${ai.sourceDir} $proc /system/bin app.sadasync.dvb.DvbHelperMain probe $lib $pid 2>&1")
             sb.appendLine(out.trim())
+            sb.insert(0, dvbVerdict(out, pid) + "\n" + decoders() + "\n\n")
         }
         return sb.toString().replace(Regex("\n(--- )"), "\n\n$1")
+    }
+
+    /** خلاصة التجربة: هل يصل صوت قناتنا نفسها مقروءًا من التونر؟ */
+    private fun dvbVerdict(out: String, pid: Int): String {
+        if (pid <= 0) return "النتيجة: لم أعرف رقم صوت القناة. شغّل القناة ثم أعد الاختبار."
+        val rows = Regex("pid 0x" + Integer.toHexString(pid) + " pkts=(\\d+) scrambled=(\\d+)(.*)").findAll(out).toList()
+        val codec = rows.firstNotNullOfOrNull { Regex("(ADTS-AAC|MPEG-audio|AC3)").find(it.groupValues[3])?.value }
+        return when {
+            codec != null -> "النتيجة: ✔ صوت قناتك يُقرأ من التونر ($codec)"
+            rows.any { (it.groupValues[2].toIntOrNull() ?: 0) > 0 } -> "النتيجة: ✘ صوت قناتك يصل من التونر مشفّرًا"
+            rows.isNotEmpty() -> "النتيجة: يصل شيء من التونر لكن لم أتعرف على صيغته"
+            else -> "النتيجة: ✘ لم يصل صوت القناة من التونر"
+        }
+    }
+
+    private fun decoders(): String {
+        val list = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS)
+        return "فك الترميز: " + listOf(
+            "AC3" to "audio/ac3", "E-AC3" to "audio/eac3", "MP2" to "audio/mpeg-L2", "AAC" to "audio/mp4a-latm",
+        ).joinToString(" · ") { (name, mime) ->
+            val found = try {
+                list.findDecoderForFormat(android.media.MediaFormat.createAudioFormat(mime, 48_000, 2)) != null
+            } catch (e: Exception) {
+                false
+            }
+            name + if (found) " ✔" else " ✘"
+        }
     }
 
     /** عناوين الجهاز نفسه: المحلي + عناوين الشبكة (IPv4) لأن بعض الأجهزة تفتح ADB على عنوان الشبكة فقط. */

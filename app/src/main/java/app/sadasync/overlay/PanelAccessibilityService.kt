@@ -82,23 +82,30 @@ class PanelAccessibilityService : AccessibilityService() {
             return true
         }
 
-        if (app.player.ui.value.playing) {
-            // زر الكتم: صوت القناة الأساسي فقط
-            if (code == KeyEvent.KEYCODE_VOLUME_MUTE) {
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                    val mute = !app.autoSync.channelIsMuted
-                    val ok = app.autoSync.toggleChannelMute()
-                    showHud(
-                        when {
-                            !ok -> "تعذّر التحكم بصوت القناة"
-                            mute -> "القناة مكتومة"
-                            else -> "القناة مسموعة"
-                        },
-                        ok && mute,
-                    )
-                }
-                return true
+        // زر الكتم: صوت القناة الأساسي فقط، أثناء التعليق أو ما دمنا نحن من كتمها
+        if (code == KeyEvent.KEYCODE_VOLUME_MUTE &&
+            (app.player.ui.value.playing || app.autoSync.channelHeldMuted)
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val mute = !app.autoSync.channelIsMuted
+                val ok = app.autoSync.toggleChannelMute()
+                showHud(
+                    when {
+                        !ok -> "تعذّر التحكم بصوت القناة"
+                        mute -> "القناة مكتومة"
+                        else -> "القناة مسموعة"
+                    },
+                    ok && mute,
+                )
             }
+            return true
+        }
+        if (code == KeyEvent.KEYCODE_VOLUME_UP && app.autoSync.channelHeldMuted) {
+            app.autoSync.releaseIdleMute()
+            return false
+        }
+
+        if (app.player.ui.value.playing) {
             // الزر الذي اختاره المستخدم: التعليق الخارجي فقط
             if (app.prefs.voiceMuteKey != 0 && code == app.prefs.voiceMuteKey) {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {

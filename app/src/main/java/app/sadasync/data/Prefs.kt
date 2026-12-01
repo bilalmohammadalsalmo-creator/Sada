@@ -120,7 +120,12 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("output_latency", 0)
         set(v) = sp.edit().putInt("output_latency", v).apply()
 
-    /** مستوى صوت القناة قبل كتمها (-1 = ليست مكتومة من التطبيق). */
+    /** مستوى صوت القناة (0 إلى 100) قبل أن نكتمها. */
+    var channelVolume: Int
+        get() = sp.getInt("channel_vol", -1)
+        set(v) = sp.edit().putInt("channel_vol", v).apply()
+
+    /** أثر من النسخ السابقة: مستوى الوسائط الذي أنزلناه إلى صفر ويجب إعادته (-1 = لا شيء). */
     var savedChannelVolume: Int
         get() = sp.getInt("saved_channel_vol", -1)
         set(v) = sp.edit().putInt("saved_channel_vol", v).apply()
