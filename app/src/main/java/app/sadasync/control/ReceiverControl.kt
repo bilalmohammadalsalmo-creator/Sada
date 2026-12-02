@@ -289,6 +289,11 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
      */
     suspend fun setVideoDelay(totalMs: Int): VideoDelayResult = vdLock.withLock {
         withContext(Dispatchers.IO) {
+            // الطريق المباشر إن نجح اختباره على هذا الجهاز؛ وإلا (أو إن فشل) نرجع للقائمة
+            direct.applyMs(totalMs)?.let { ms ->
+                prefs.videoDelayMs = ms
+                return@withContext VideoDelayResult(true, ms)
+            }
             val port = prefs.adbPortFound
             if (port <= 0) return@withContext VideoDelayResult(false, 0, "نفّذ «طلب وصول الريسيفر» أولًا")
             val steps = ((totalMs + 499) / 500).coerceIn(0, 120) // حتى 60 ث
@@ -509,6 +514,24 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
         } catch (e: Throwable) { sb.appendLine("تعذّر التشغيل: ${e.message}") }
         sb.toString()
     }
+
+    /** أمر shell واحد عبر ADB المحلي. null إن تعذّر الاتصال. */
+    private fun adbShellOnce(cmd: String, timeoutMs: Long): String? {
+        val port = prefs.adbPortFound
+        if (port <= 0) return null
+        return try {
+            adb.connect(host = prefs.adbHost, port = port, authWaitMs = 3_000).use { c ->
+                c.setTimeout(timeoutMs.toInt())
+                c.shell(cmd)
+            }
+        } catch (e: Exception) {
+            AppLog.d("adb shell failed: $e")
+            null
+        }
+    }
+
+    /** الأمر المباشر لتأخير الصورة (يُختبر من التشخيص قبل أن يُعتمد). */
+    val direct = DirectDelay(prefs, ::adbShellOnce, ::channelVolume)
 
     /** آخر مستوى صوت أرسله النظام للقناة، من سجل أوامر الصوت. null إن تعذّرت القراءة. */
     fun channelVolume(): Int? {

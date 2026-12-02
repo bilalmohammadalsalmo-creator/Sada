@@ -120,6 +120,25 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("output_latency", 0)
         set(v) = sp.edit().putInt("output_latency", v).apply()
 
+    /** قناة الأوامر المباشرة إلى برنامج البث (تُحدَّد بالاختبار): المنفذ المحلي وصيغة الوحدة. */
+    var directPort: Int
+        get() = sp.getInt("direct_port", 0)
+        set(v) = sp.edit().putInt("direct_port", v).apply()
+
+    var directModule: String
+        get() = sp.getString("direct_module", "4") ?: "4"
+        set(v) = sp.edit().putString("direct_module", v).apply()
+
+    /** وحدة أمر التأخير المباشر بالميلي ثانية (1000 أو 500) بعد المعايرة، 0 = غير معروفة. */
+    var directUnitMs: Int
+        get() = sp.getInt("direct_unit", 0)
+        set(v) = sp.edit().putInt("direct_unit", v).apply()
+
+    /** نجحت المعايرة على هذا الجهاز، فيُستعمل الأمر المباشر بدل القائمة. */
+    var directDelayOk: Boolean
+        get() = sp.getBoolean("direct_ok", false)
+        set(v) = sp.edit().putBoolean("direct_ok", v).apply()
+
     /** مستوى صوت القناة (0 إلى 100) قبل أن نكتمها. */
     var channelVolume: Int
         get() = sp.getInt("channel_vol", -1)

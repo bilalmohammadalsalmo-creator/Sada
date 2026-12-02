@@ -27,6 +27,7 @@ class App : Application() {
         player = PlayerController(this, prefs, sources)
         autoSync = AutoSyncEngine(this, player, prefs)
         study = AppStudy(this)
+        app.sadasync.control.ReceiverDelayReport.register(this)
     }
 
     companion object {
