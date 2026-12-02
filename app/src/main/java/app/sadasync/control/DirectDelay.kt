@@ -124,6 +124,7 @@ class DirectDelay(
         sb.appendLine(if (rep != null) "وصل إشعار الريسيفر: ${rep.raw}" else "لم يصل إشعار من الريسيفر.")
         sb.appendLine(if (buf >= 0) "الريسيفر بدأ التخزين بمدة ${buf} م.ث." else "لم يظهر في السجل بدء تخزين جديد.")
         if (calibrate && value > 0 && buf > 0) {
+            prefs.directPort = port
             val unit = buf.toDouble() / value
             val u = when {
                 unit in 800.0..1250.0 -> 1000
