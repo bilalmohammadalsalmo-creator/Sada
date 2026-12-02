@@ -96,8 +96,9 @@ class DirectDelay(
      * من نسبتهما إلى [value] نعرف وحدة الأمر (ثانية أو نصف ثانية).
      */
     suspend fun trySet(value: Int, calibrate: Boolean, startAfterSec: Int = 0) = guarded {
-        val port = prefs.directPort
-        if (port <= 0) { say("اختبر قناة الأوامر أولًا."); return@guarded }
+        // إن لم ينجح اختبار الصوت نجرّب الأمر نفسه مباشرة على 51021 بالصيغة التي تستعملها واجهة الريسيفر
+        val port = if (prefs.directPort > 0) prefs.directPort else 51021
+        if (prefs.directPort <= 0) prefs.directModule = "4"
         for (left in startAfterSec downTo 1) {
             say("سيُرسل الأمر بعد $left ثانية. اخرج الآن إلى القناة وانتظر.")
             delay(1_000)
@@ -124,6 +125,7 @@ class DirectDelay(
         sb.appendLine(if (rep != null) "وصل إشعار الريسيفر: ${rep.raw}" else "لم يصل إشعار من الريسيفر.")
         sb.appendLine(if (buf >= 0) "الريسيفر بدأ التخزين بمدة ${buf} م.ث." else "لم يظهر في السجل بدء تخزين جديد.")
         if (calibrate && value > 0 && buf > 0) {
+            prefs.directPort = port
             prefs.directPort = port
             val unit = buf.toDouble() / value
             val u = when {
