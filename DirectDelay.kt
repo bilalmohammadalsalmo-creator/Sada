@@ -1,0 +1,174 @@
+package app.sadasync.control
+
+import app.sadasync.data.Prefs
+import app.sadasync.util.AppLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+
+/**
+ * محاولة إرسال أمر تأخير الصورة مباشرة إلى برنامج البث في الريسيفر (dvbstack) بدل أزرار القائمة.
+ *
+ * ما استنتجناه من كود الريسيفر ومن التسجيلات (وليس مجرَّبًا بعد على الجهاز):
+ *  - الواجهة ترسل أوامرها بصيغة نصية «الوحدة\nرقم الأمر بأربع خانات\nالمحتوى».
+ *  - أمر الصوت هو الرقم 6 (ويظهر في السجل CMD_SET_VOLUME)، وأمر تأخير الصورة هو 118 ومحتواه رقم.
+ *  - برنامج البث يقرأ الأوامر من منفذ UDP محلي ظهر 51021 في كل التسجيلات.
+ * لذلك نتحقق أولًا بأمر الصوت بنفس قيمته الحالية (لا يغيّر شيئًا) ونراقب السجل، ثم نجرّب التأخير.
+ */
+class DirectDelay(
+    private val prefs: Prefs,
+    private val shell: (String, Long) -> String?,
+    private val channelVolume: () -> Int?,
+) {
+    private val _text = MutableStateFlow("لم يُجرَّب بعد")
+    val text: StateFlow<String> = _text
+
+    @Volatile
+    private var busy = false
+
+    private fun say(s: String) { _text.value = s }
+
+    private fun send(port: Int, module: String, cmd: Int, content: String) {
+        val payload = "$module\n${"%04d".format(cmd)}\n$content".toByteArray()
+        DatagramSocket().use { s ->
+            s.send(DatagramPacket(payload, payload.size, InetAddress.getByName("127.0.0.1"), port))
+        }
+    }
+
+    /** كل منافذ UDP المحلية المفتوحة مع صاحبها (رقم المستخدم). */
+    private fun udpPorts(): Map<Int, Int> {
+        val out = shell("cat /proc/net/udp /proc/net/udp6 2>/dev/null", 8_000) ?: return emptyMap()
+        val m = LinkedHashMap<Int, Int>()
+        for (line in out.lines()) {
+            val f = line.trim().split(Regex("\\s+"))
+            if (f.size < 8 || !f[0].endsWith(":")) continue
+            val local = f[1].substringAfterLast(':').toIntOrNull(16) ?: continue
+            val uid = f[7].toIntOrNull() ?: continue
+            if (local in 1024..65535) m[local] = uid
+        }
+        return m
+    }
+
+    private fun countLines(pattern: String): Int =
+        shell("logcat -d 2>/dev/null | grep -a -c '$pattern'", 12_000)?.trim()?.toIntOrNull() ?: -1
+
+    /** اختبار قناة الأوامر بأمر الصوت: لا يغيّر الصوت لأنه يرسل المستوى الحالي نفسه. */
+    suspend fun probeChannel() = guarded {
+        val vol = channelVolume()
+        if (vol == null) { say("تعذّرت قراءة مستوى صوت القناة الحالي. نفّذ «طلب وصول الريسيفر» وجرّب ثانية."); return@guarded }
+        say("جارٍ فحص منافذ الريسيفر…")
+        val open = udpPorts()
+        val sb = StringBuilder()
+        sb.appendLine("المستوى الحالي $vol. المنفذ 51021: " + (open[51021]?.let { "مفتوح (المالك $it)" } ?: "غير ظاهر في القائمة"))
+        sb.appendLine("منافذ UDP الظاهرة: " + open.entries.joinToString { "${it.key}/${it.value}" }.ifEmpty { "لا شيء (القراءة ممنوعة؟)" })
+        // 51021 أولًا بكل الصيغ، ثم باقي منافذ الجذر والنظام بالصيغة الأرجح فقط
+        val plan = ArrayList<Pair<Int, String>>()
+        for (m in listOf("4", "04", "0004", "0", "1", "2", "3", "5", "6", "7", "8", "9", "10")) plan.add(51021 to m)
+        for ((p, uid) in open) if (p != 51021 && (uid == 0 || uid == 1000)) plan.add(p to "4")
+        val extra = ArrayList<String>()
+        for ((p, m) in plan.take(24)) {
+            val before = countLines("dvbstack: dvb_cmd_task recv cmd")
+            if (before < 0) { say(sb.append("تعذّر قراءة سجل الريسيفر.").toString()); return@guarded }
+            val dgBefore = countLines("dvb_cmd_task")
+            try { send(p, m, 6, vol.toString()) } catch (e: Exception) { sb.appendLine("المنفذ $p: تعذّر الإرسال (${e.message})"); continue }
+            delay(900)
+            val after = countLines("dvbstack: dvb_cmd_task recv cmd")
+            if (after > before) {
+                prefs.directPort = p
+                prefs.directModule = m
+                say(sb.append("نجح: وصل أمر الصوت عبر المنفذ $p بصيغة الوحدة «$m». القناة جاهزة لتجربة التأخير.").toString())
+                return@guarded
+            }
+            if (countLines("dvb_cmd_task") > dgBefore) extra.add("$p/$m")
+        }
+        sb.appendLine("لم يصل أي أمر إلى برنامج البث. هذا لا يضر: سيبقى التطبيق يستخدم القائمة كما هو.")
+        if (extra.isNotEmpty()) sb.appendLine("تغيّر سجل dvb_cmd_task عند: " + extra.joinToString())
+        say(sb.toString().trim())
+    }
+
+    /**
+     * يرسل أمر تأخير الصورة بالرقم [value] ويراقب: إشعار الريسيفر، وسطر «buffer time» في سجل البث.
+     * من نسبتهما إلى [value] نعرف وحدة الأمر (ثانية أو نصف ثانية).
+     */
+    suspend fun trySet(value: Int, calibrate: Boolean, startAfterSec: Int = 0) = guarded {
+        // إن لم ينجح اختبار الصوت نجرّب الأمر نفسه مباشرة على 51021 بالصيغة التي تستعملها واجهة الريسيفر
+        val port = if (prefs.directPort > 0) prefs.directPort else 51021
+        if (prefs.directPort <= 0) prefs.directModule = "4"
+        for (left in startAfterSec downTo 1) {
+            say("سيُرسل الأمر بعد $left ثانية. اخرج الآن إلى القناة وانتظر.")
+            delay(1_000)
+        }
+        val before = countLines("need start play")
+        val since = System.currentTimeMillis()
+        try { send(port, prefs.directModule, 118, value.toString()) }
+        catch (e: Exception) { say("تعذّر الإرسال: ${e.message}"); return@guarded }
+        say("أُرسل الأمر ($value). جارٍ انتظار استجابة الريسيفر…")
+        var buf = -1
+        var rep: ReceiverDelayReport.Report? = null
+        val waitMs = 8_000L + value.coerceAtLeast(0) * 1_000L
+        val t0 = System.currentTimeMillis()
+        while (System.currentTimeMillis() - t0 < waitMs) {
+            delay(1_000)
+            rep = ReceiverDelayReport.last.value?.takeIf { it.atMs >= since }
+            if (countLines("need start play") > before) {
+                val l = shell("logcat -d 2>/dev/null | grep -a 'need start play' | tail -n 1", 12_000).orEmpty()
+                buf = Regex("buffer time=(\\d+)").find(l)?.groupValues?.get(1)?.toIntOrNull() ?: -1
+                break
+            }
+        }
+        val sb = StringBuilder()
+        sb.appendLine(if (rep != null) "وصل إشعار الريسيفر: ${rep.raw}" else "لم يصل إشعار من الريسيفر.")
+        sb.appendLine(if (buf >= 0) "الريسيفر بدأ التخزين بمدة ${buf} م.ث." else "لم يظهر في السجل بدء تخزين جديد.")
+        if (calibrate && value > 0 && buf > 0) {
+            prefs.directPort = port
+            prefs.directPort = port
+            val unit = buf.toDouble() / value
+            val u = when {
+                unit in 800.0..1250.0 -> 1000
+                unit in 400.0..600.0 -> 500
+                else -> 0
+            }
+            if (u > 0) {
+                prefs.directUnitMs = u
+                prefs.directDelayOk = true
+                sb.appendLine("تأكدت الوحدة: كل 1 = $u م.ث. صار التطبيق يستعمل الأمر المباشر لتأخير الصورة، ويعود للقائمة إن فشل.")
+            } else {
+                prefs.directDelayOk = false
+                sb.appendLine("النسبة غير مفهومة ($unit م.ث لكل وحدة). لن يُستعمل الأمر المباشر.")
+            }
+        } else if (calibrate) {
+            sb.appendLine("لم تكتمل المعايرة؛ لن يُستعمل الأمر المباشر.")
+            prefs.directDelayOk = false
+        }
+        say(sb.toString().trim())
+    }
+
+    /** يرسل التأخير بالوحدات المعايَرة. يعيد التأخير المطبَّق بالميلي ثانية، أو null إن لم يكن الأمر المباشر جاهزًا. */
+    suspend fun applyMs(totalMs: Int): Int? = withContext(Dispatchers.IO) {
+        val unit = prefs.directUnitMs
+        val port = prefs.directPort
+        if (!prefs.directDelayOk || unit <= 0 || port <= 0) return@withContext null
+        val units = ((totalMs + unit - 1) / unit).coerceIn(0, 60_000 / unit)
+        try {
+            send(port, prefs.directModule, 118, units.toString())
+            AppLog.d("direct delay sent: $units x ${unit}ms")
+            units * unit
+        } catch (e: Exception) {
+            AppLog.d("direct delay failed: $e")
+            null
+        }
+    }
+
+    private suspend fun guarded(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        try { withContext(Dispatchers.IO) { block() } }
+        catch (e: Throwable) { say("خطأ: ${e.message}") }
+        finally { busy = false }
+    }
+}
