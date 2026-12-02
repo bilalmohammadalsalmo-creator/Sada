@@ -10,13 +10,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sadasync.App
 import app.sadasync.control.ReceiverDelayReport
-import kotlinx.coroutines.launch
 
 /** اختبار تأخير الصورة المباشر (بدون القائمة) وقراءة إشعار الريسيفر. */
 @Composable
@@ -25,7 +23,6 @@ fun DirectDelayCard() {
     val d = app.autoSync.control.direct
     val text by d.text.collectAsState()
     val rep by ReceiverDelayReport.last.collectAsState()
-    val scope = rememberCoroutineScope()
 
     SadaCard(Modifier.fillMaxWidth()) {
         Text("تأخير الصورة المباشر (تجريبي)", style = MaterialTheme.typography.titleMedium)
@@ -45,9 +42,9 @@ fun DirectDelayCard() {
         )
         Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TvButton("اختبار قناة الأوامر") { scope.launch { d.probeChannel() } }
-            TvButton("تجربة تأخير 10 (بعد 15 ثانية)") { scope.launch { d.trySet(10, calibrate = true, startAfterSec = 15) } }
-            TvButton("إعادة التأخير إلى صفر (بعد 15 ثانية)") { scope.launch { d.trySet(0, calibrate = false, startAfterSec = 15) } }
+            TvButton("اختبار قناة الأوامر") { d.startProbeChannel() }
+            TvButton("تجربة تأخير 10 (بعد 15 ثانية)") { d.startTry(10, calibrate = true, startAfterSec = 15) }
+            TvButton("إعادة التأخير إلى صفر (بعد 15 ثانية)") { d.startTry(0, calibrate = false, startAfterSec = 15) }
         }
     }
 }

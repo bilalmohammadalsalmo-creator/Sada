@@ -21,7 +21,12 @@ import kotlin.math.sqrt
 class SyncBrain(var cfg: Config = Config()) {
 
     data class Config(
+        /** نافذة قصيرة للسرعة، وإن لم تكفِ بعد [quickChecks] قياسات نرجع للنافذة الطويلة [windowSec]. */
+        val quickWindowSec: Int = 7,
+        val quickChecks: Int = 3,
         val windowSec: Int = 10,
+        /** قمة بهذا الوضوح تكفي وحدها لتعديل تأخير صوتنا (تعديل رخيص وسهل التراجع)، لا لتأخير الصورة. */
+        val sureZ: Float = 18f,
         /** أقصى تأخر لصوتنا عن القناة، وأقصى سبق له. */
         val maxPosSec: Int = 60,
         val maxNegSec: Int = 30,
@@ -39,7 +44,7 @@ class SyncBrain(var cfg: Config = Config()) {
         /** وضوح القمة: الواضحة جدًا، وأدنى وضوح يُعتد به. */
         val strongZ: Float = 11f,
         val weakZ: Float = 7f,
-        val searchEveryMs: Long = 3_000,
+        val searchEveryMs: Long = 2_000,
         /** معايرة يدوية (ms) تُضاف إلى الفرق المقاس. */
         val calibMs: Int = 0,
         val cooldownAfterFailMs: Long = 30_000,
@@ -175,6 +180,7 @@ class SyncBrain(var cfg: Config = Config()) {
     /** قياس واحد. الحساب ثقيل ويجري خارج القفل، فلا تنتظر أحداث الواجهة انتهاءه. */
     fun step(nowNs: Long, chan: PcmStore, ext: PcmStore): List<Action> {
         val gen: Int
+        val windowSec: Int
         val chanFrom: Long
         val extFrom: Long
         synchronized(this) {
@@ -183,12 +189,13 @@ class SyncBrain(var cfg: Config = Config()) {
             if (last != null && nowNs - last < cfg.searchEveryMs * 1_000_000L) return emptyList()
             lastCheckNs = nowNs
             gen = generation
+            windowSec = if (checks < cfg.quickChecks) cfg.quickWindowSec else cfg.windowSec
             chanFrom = PcmStore.indexOf(chanValidFrom)
             extFrom = PcmStore.indexOf(extValidFrom)
         }
 
         val rate = PcmStore.RATE
-        val w = cfg.windowSec * rate
+        val w = windowSec * rate
         val wStart = PcmStore.indexOf(nowNs - cfg.marginMs * 1_000_000L) - w
         if (wStart < extFrom) {
             return status(gen, Phase.WAITING, "ينتظر صوتك (${(extFrom - wStart) / rate + 1} ث)…")
@@ -254,7 +261,12 @@ class SyncBrain(var cfg: Config = Config()) {
 
         val peakMs = lag?.let { toOffset(it) }
         val cand = candidate
-        val confident = misses == 0 && cand != null && ((streak >= 2 && strongHits >= 1) || streak >= 3)
+        var confident = misses == 0 && cand != null && ((streak >= 2 && strongHits >= 1) || streak >= 3)
+        // قياس واحد واضح يكفي إن كانت نتيجته "متزامن"، أو كان شديد الوضوح ونتيجته تعديل صوتنا فقط
+        if (!confident && misses == 0 && cand != null) {
+            val o = toOffset(cand)
+            confident = (abs(o) <= cfg.toleranceMs && z >= cfg.strongZ) || (o < -cfg.toleranceMs && o > -SINGLE_MAX_MS && z >= cfg.sureZ)
+        }
         if (!confident) {
             val text = if (cand != null) {
                 String.format(Locale.US, "وجد فرقًا %+.2f ث، يتأكد…", toOffset(cand) / 1000.0)
@@ -299,5 +311,8 @@ class SyncBrain(var cfg: Config = Config()) {
     private companion object {
         /** قياسان يُعدّان متطابقين إذا اختلفا بأقل من 8 مللي ثانية. */
         const val SAME_LAG = 64
+
+        /** أكبر تعديل يُنفَّذ بقياس واحد؛ الأكبر منه قد يغيّر تأخير الصورة فيحتاج تأكيدًا. */
+        const val SINGLE_MAX_MS = 1_500
     }
 }

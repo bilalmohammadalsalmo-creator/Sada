@@ -62,6 +62,9 @@ class PlayerController(
     companion object {
         const val MIN_DELAY_MS = -10_000
         const val MAX_DELAY_MS = DelayAudioProcessor.MAX_DELAY_MS
+        private const val STALL_MS = 8_000L
+        private const val RETRY_MS = 2_000L
+        private const val MAX_RETRIES = 6
     }
 
     /** يُستدعى عند أي اضطراب في صوتنا (بدء تشغيل، تحميل، استئناف) ليعيد المزامنة قياسه. */
@@ -73,6 +76,10 @@ class PlayerController(
     val refPcm = PcmStore()
 
     private val handler = Handler(Looper.getMainLooper())
+
+    /** تحديث تلقائي للصوتية عند انقطاعها: عدد المحاولات المتتالية دون نجاح. */
+    private var retries = 0
+    private val retry = Runnable { reload() }
     private var player: ExoPlayer? = null
 
     private val _ui = MutableStateFlow(
@@ -120,14 +127,19 @@ class PlayerController(
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
                     Player.STATE_BUFFERING -> {
+                        // تحميل طال: نحدّث الرابط بدل أن نبقى معلّقين
+                        scheduleRetry(STALL_MS)
                         _ui.update { it.copy(status = "جارٍ التحميل…") }
                         onDisturbed?.invoke()
                     }
                     Player.STATE_READY -> {
+                        handler.removeCallbacks(retry)
+                        retries = 0
                         _ui.update { it.copy(status = "يعمل") }
                         onDisturbed?.invoke()
                     }
                     Player.STATE_ENDED -> {
+                        handler.removeCallbacks(retry)
                         _ui.update { it.copy(playing = false, status = "انتهى") }
                         stopService()
                     }
@@ -137,6 +149,13 @@ class PlayerController(
 
             override fun onPlayerError(error: PlaybackException) {
                 AppLog.d("player error: ${error.errorCodeName} ${error.message}")
+                // نبقي حالة "يعمل" كي لا تضيع قيمة التأخير، ونعيد تحميل الصوتية نفسها
+                if (_ui.value.playing && retries < MAX_RETRIES) {
+                    _ui.update { it.copy(status = "انقطعت الصوتية، يعيد تحديثها…") }
+                    scheduleRetry(RETRY_MS)
+                    return
+                }
+                handler.removeCallbacks(retry)
                 _ui.update { it.copy(playing = false, status = "تعذّر التشغيل (${error.errorCodeName})") }
                 stopService()
             }
@@ -145,9 +164,35 @@ class PlayerController(
         return p
     }
 
+    private fun scheduleRetry(afterMs: Long) {
+        handler.removeCallbacks(retry)
+        if (retries < MAX_RETRIES) handler.postDelayed(retry, afterMs)
+    }
+
+    private fun reload() {
+        val p = player ?: return
+        if (!_ui.value.playing || p.mediaItemCount == 0) return
+        retries++
+        AppLog.d("reload audio ($retries)")
+        p.stop()
+        // البث المباشر يرجع لآخر لحظة؛ الملف المسجّل يكمل من مكانه
+        if (p.isCurrentMediaItemLive) p.seekToDefaultPosition()
+        p.prepare()
+        p.playWhenReady = true
+    }
+
+    /** زر "تحديث الصوتية": يعيد تحميل الرابط الشغّال مع إبقاء التأخير. */
+    fun refresh() = onMain {
+        handler.removeCallbacks(retry)
+        retries = 0
+        reload()
+    }
+
     // ---------- التحكم ----------
 
     fun play(src: AudioSource) = onMain {
+        handler.removeCallbacks(retry)
+        retries = 0
         val p = ensurePlayer()
         AppLog.d("play ${src.name}")
         val silent = src.url == SourceGroups.SILENCE_URL
@@ -167,6 +212,7 @@ class PlayerController(
     }
 
     fun stop() = onMain {
+        handler.removeCallbacks(retry)
         player?.let {
             it.stop()
             it.clearMediaItems()

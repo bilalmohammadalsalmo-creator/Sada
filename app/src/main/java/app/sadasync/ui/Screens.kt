@@ -375,6 +375,7 @@ private fun SyncCard() {
                 icon = if (eng.enabled) SadaIcon.Stop else SadaIcon.Play,
             ) { if (eng.enabled) app.autoSync.stop() else app.autoSync.start() }
             TvButton("مزامنة الآن", icon = SadaIcon.Refresh) { app.autoSync.resync() }
+            TvButton("تحديث الصوتية", icon = SadaIcon.Refresh) { app.player.refresh() }
         }
     }
 }

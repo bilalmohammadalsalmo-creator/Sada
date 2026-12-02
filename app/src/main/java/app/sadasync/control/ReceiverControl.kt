@@ -308,7 +308,8 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                     if (steps > 0) keys(*IntArray(steps) { 22 }) // خطوات 0.5 ث
                     delay(900 + steps * 15L)
                     keys(23); delay(900)   // موافق: تثبيت الفارق قبل الخروج
-                    keys(4)                // خروج من القائمة إن بقيت مفتوحة
+                    // القائمة تبقى ظاهرة بعد الموافق وتحتاج رجوعين إضافيين لتُغلق تمامًا
+                    repeat(3) { keys(4); delay(600) }
                 }
                 prefs.videoDelayMs = steps * 500
                 status = Status(Method.ADB, "تحكم عبر ADB المحلي (منفذ $port)")

@@ -65,7 +65,7 @@ class AutoSyncEngine(
         private const val CALIB_MAX_NS = 12_000_000_000L
         private const val CALIB_Z = 20f
         private const val CALIB_SILENT_LIMIT_NS = 75_000_000_000L
-        private const val SETTLE_MS = 3_000
+        private const val SETTLE_MS = 2_000
     }
 
     val chanEnv = EnvelopeStore(180)
@@ -111,9 +111,12 @@ class AutoSyncEngine(
     @Volatile
     private var calibStartNs = 0L
 
-    /** صوتنا بدأ من جديد (أو طلب المستخدم مزامنة): نعيد المعايرة عند أول قياس. */
+    /**
+     * المعايرة تأخذ حتى 12 ثانية وتأخر خرج الصوت ثابت على الجهاز نفسه: نعايرها مرة ونحفظها، ولا نعيدها إلا
+     * إذا طلب المستخدم "مزامنة الآن".
+     */
     @Volatile
-    private var needCalib = true
+    private var needCalib = prefs.outputLatencyMs == 0
     private var voiceMuted = false
 
     /** لم تنجح المطابقة خلال المهلة: نتوقف عن كتم التعليق حتى يطلب المستخدم أو يتغير شيء. */
@@ -336,8 +339,8 @@ class AutoSyncEngine(
         synchronized(brain) { brain.onChannelRestart(System.nanoTime() + 1_500_000_000L) }
     }
 
+    /** انقطع صوتنا أو حُدّث: نُبقي التأخير والمعايرة كما هي، ونتحقق من صوتنا الجديد فقط. */
     private fun onAudioDisturbed() {
-        needCalib = true
         if (!running) return
         if (measuring) restartCalibration()
         allowMeasuring()
