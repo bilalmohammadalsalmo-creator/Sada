@@ -115,6 +115,14 @@ class PanelAccessibilityService : AccessibilityService() {
                 }
                 return true
             }
+            // اختصار تحديث الصوتية
+            if (app.prefs.refreshAudioKey != 0 && code == app.prefs.refreshAudioKey && code != app.prefs.triggerKey) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    app.player.refresh()
+                    showHud("يحدّث الصوتية…", false)
+                }
+                return true
+            }
             if (isVolumeKey(code) && app.prefs.volKeysForApp) {
                 if (event.action == KeyEvent.ACTION_DOWN) {
                     app.player.nudgeVolume(if (code == KeyEvent.KEYCODE_VOLUME_UP) +5 else -5)

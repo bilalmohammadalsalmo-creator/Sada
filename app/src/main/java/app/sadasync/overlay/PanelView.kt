@@ -78,6 +78,7 @@ class PanelView(ctx: Context) : View(ctx) {
                 "الصوتية", { p.ui.value.source?.name ?: "—" },
                 onCenter = { openDrop(); false },
             ),
+            Row("تحديث الصوتية", { if (p.ui.value.playing) "اضغط" else "متوقف" }, onCenter = { p.refresh(); false }),
             Row(
                 "المزامنة التلقائية", { if (e.ui.value.enabled) "مفعّلة" else "متوقفة" },
                 onCenter = { if (e.ui.value.enabled) e.stop() else e.start(); false },
@@ -109,19 +110,6 @@ class PanelView(ctx: Context) : View(ctx) {
                 "اختبار كتم صوت القناة", { "اضغط" },
                 // تُغلق اللوحة ثم تُكتم القناة ست ثوانٍ والصورة ظاهرة
                 onCenter = { e.testChannelMute(2500); true },
-            ),
-            Row(
-                "تصفير تأخير الصورة",
-                {
-                    val ms = app.prefs.videoDelayMs
-                    if (ms > 0) String.format(Locale.US, "آخر ضبط %.1f ث", ms / 1000.0) else "اضغط"
-                },
-                onCenter = { e.resetVideoDelay(); true },
-            ),
-            Row(
-                "اختبار قراءة صوت التونر", { "اضغط" },
-                // تُغلق اللوحة ثم يعمل الاختبار والقناة ظاهرة؛ النتيجة في «التشخيص»
-                onCenter = { e.control.startDvbTest(2500); true },
             ),
             Row("إغلاق", { "" }, onCenter = { true }),
         )

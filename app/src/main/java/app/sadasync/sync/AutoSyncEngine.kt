@@ -41,6 +41,8 @@ data class EngineUi(
     val brain: SyncBrain.Info = SyncBrain.Info(text = "متوقف"),
     val lastAction: String = "",
     val actionsCount: Int = 0,
+    /** أين ذهب وقت آخر مزامنة: حدث في كل سطر مع الثانية التي وقع فيها. */
+    val timing: String = "",
 )
 
 /**
@@ -139,6 +141,26 @@ class AutoSyncEngine(
     private var wasLocked = false
     private var lastAction = ""
 
+    private val marks = ArrayList<Pair<Long, String>>()
+    private var marksStartNs = System.nanoTime()
+    private var lastChecks = 0
+
+    /** يسجل حدثًا في توقيت المزامنة؛ [restart] يبدأ العدّ من الصفر. */
+    private fun mark(text: String, restart: Boolean = false) = synchronized(marks) {
+        val now = System.nanoTime()
+        if (restart) {
+            marks.clear()
+            marksStartNs = now
+        }
+        // الحدث المتكرر يبقى بسطر واحد مع آخر وقت له
+        if (marks.lastOrNull()?.second == text) marks.removeAt(marks.size - 1)
+        marks.add((now - marksStartNs) / 1_000_000_000L to text)
+        if (marks.size > 18) marks.removeAt(0)
+        AppLog.d("timing ${marks.last().first}s $text")
+    }
+
+    private fun timingText() = synchronized(marks) { marks.joinToString("\n") { "ثانية ${it.first}: ${it.second}" } }
+
     /** كتم المستخدم القناة والتعليق متوقف: يبقى حتى يضغط زر الكتم أو رفع الصوت. */
     @Volatile
     private var idleMute = false
@@ -218,9 +240,13 @@ class AutoSyncEngine(
         if (want && measuring && now - measuringSinceNs > MEASURE_LIMIT_NS) {
             gaveUp = true
             want = false
+            mark("توقف: لم يجد تطابقًا")
         }
         // نتيجة مزامنة جديدة: نعود للتوجيه التلقائي (التعليق وحده) حتى لو ضُغط زر الكتم سابقًا
-        if (locked && !wasLocked) channelChoice = null
+        if (locked && !wasLocked) {
+            channelChoice = null
+            mark("✓ تزامن")
+        }
         wasLocked = locked
         if (want && !measuring) {
             channelChoice = null // القياس يحتاج صوت القناة مسموعًا
@@ -323,6 +349,7 @@ class AutoSyncEngine(
 
     /** يبدأ القياس من الصفر (زر "مزامنة الآن"). */
     fun resync() {
+        mark("ضغطت مزامنة الآن", restart = true)
         needCalib = true
         synchronized(this) { channelChoice = null }
         if (measuring) restartCalibration()
@@ -335,6 +362,7 @@ class AutoSyncEngine(
     fun onChannelChange() {
         videoTrusted = false
         if (!running) return
+        mark("تغيير القناة", restart = true)
         allowMeasuring()
         synchronized(brain) { brain.onChannelRestart(System.nanoTime() + 1_500_000_000L) }
     }
@@ -342,6 +370,7 @@ class AutoSyncEngine(
     /** انقطع صوتنا أو حُدّث: نُبقي التأخير والمعايرة كما هي، ونتحقق من صوتنا الجديد فقط. */
     private fun onAudioDisturbed() {
         if (!running) return
+        mark("تحميل أو انقطاع في الصوتية")
         if (measuring) restartCalibration()
         allowMeasuring()
         synchronized(brain) { brain.onExternalRestart(System.nanoTime()) }
@@ -391,6 +420,7 @@ class AutoSyncEngine(
             }
             needCalib = false
             calibrating = false
+            mark(if (found) "انتهت المعايرة" else "فشلت المعايرة")
             measuringSinceNs = System.nanoTime()
             synchronized(brain) { brain.onChannelRestart(System.nanoTime() + 700_000_000L) }
             updateRoute()
@@ -400,6 +430,7 @@ class AutoSyncEngine(
     // ------------------------------------------------------------ الحلقة الرئيسية
 
     private suspend fun run() {
+        mark("بدأت المزامنة", restart = true)
         publish(captureText = "يبدأ…")
         allowMeasuring()
         if (!prepareEcho() &&
@@ -424,6 +455,12 @@ class AutoSyncEngine(
             } else if (tick % STEP_EVERY_TICKS == 0 && (!usingEcho || measuring)) {
                 brain.latencyMs = if (usingEcho) prefs.outputLatencyMs else 0
                 val actions = brain.step(System.nanoTime(), chanPcm, pc.refPcm)
+                val b = brain.info
+                if (b.checks != lastChecks) {
+                    lastChecks = b.checks
+                    // سطر واحد لكل مجموعة قياسات، حتى لا تزيح بقية الأحداث
+                    if (b.checks > 0) mark(if (b.offsetMs == null && b.peakLagMs == null) "يقيس ولا يجد تطابقًا" else "يقيس")
+                }
                 // قد يكون المستخدم انتقل للمزامنة اليدوية أثناء الحساب: لا ننفّذ شيئًا عندها
                 if (usingEcho && !measuring && actions.isNotEmpty()) brain.reset(System.nanoTime())
                 else for (a in actions) execute(a)
@@ -449,6 +486,7 @@ class AutoSyncEngine(
             control = control.status.detail,
             lastAction = lastAction,
             actionsCount = actionsCount,
+            timing = timingText(),
         )
     }
 
@@ -456,6 +494,7 @@ class AutoSyncEngine(
         lastAction = text
         actionsCount++
         AppLog.d("action: $text")
+        mark(text)
     }
 
     // ------------------------------------------------------------ التنفيذ
@@ -494,6 +533,7 @@ class AutoSyncEngine(
     private suspend fun applyVideo(step: DelayPlan.Step.Video) {
         publish()
         val before = if (videoTrusted) prefs.videoDelayMs else 0
+        mark("يبدأ ضبط تأخير الصورة")
         val r = control.setVideoDelay(step.videoMs)
         if (!r.ok) {
             videoTrusted = false
@@ -749,7 +789,10 @@ class AutoSyncEngine(
                 if (!_ui.value.enabled) throw CancellationException("autosync stopped")
                 onData()
                 feed?.add(endNs, pcm, n)
-                if (env?.add(endNs, pcm, n) == true) synchronized(brain) { brain.onChannelRestart(endNs) }
+                if (env?.add(endNs, pcm, n) == true) {
+                    if (measuring) mark("انقطع التقاط صوت القناة")
+                    synchronized(brain) { brain.onChannelRestart(endNs) }
+                }
             },
         )
     }
