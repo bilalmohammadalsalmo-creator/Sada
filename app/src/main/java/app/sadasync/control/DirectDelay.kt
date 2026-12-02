@@ -40,18 +40,18 @@ class DirectDelay(
         }
     }
 
-    /** منافذ UDP التي يستمع عليها مستخدم الجذر (برنامج البث يعمل بالجذر). */
-    private fun rootUdpPorts(): List<Int> {
-        val out = shell("cat /proc/net/udp /proc/net/udp6 2>/dev/null", 8_000) ?: return emptyList()
-        val ports = LinkedHashSet<Int>()
+    /** كل منافذ UDP المحلية المفتوحة مع صاحبها (رقم المستخدم). */
+    private fun udpPorts(): Map<Int, Int> {
+        val out = shell("cat /proc/net/udp /proc/net/udp6 2>/dev/null", 8_000) ?: return emptyMap()
+        val m = LinkedHashMap<Int, Int>()
         for (line in out.lines()) {
             val f = line.trim().split(Regex("\\s+"))
             if (f.size < 8 || !f[0].endsWith(":")) continue
             val local = f[1].substringAfterLast(':').toIntOrNull(16) ?: continue
             val uid = f[7].toIntOrNull() ?: continue
-            if (uid == 0 && local in 1024..65535) ports.add(local)
+            if (local in 1024..65535) m[local] = uid
         }
-        return ports.toList()
+        return m
     }
 
     private fun countLines(pattern: String): Int =
@@ -62,23 +62,33 @@ class DirectDelay(
         val vol = channelVolume()
         if (vol == null) { say("تعذّرت قراءة مستوى صوت القناة الحالي. نفّذ «طلب وصول الريسيفر» وجرّب ثانية."); return@guarded }
         say("جارٍ فحص منافذ الريسيفر…")
-        val ports = (listOf(51021) + rootUdpPorts()).distinct().take(4)
-        val modules = listOf("4", "04", "0004")
-        val sb = StringBuilder("المنافذ المجرَّبة: ${ports.joinToString()}\n")
-        for (p in ports) for (m in modules) {
-            val before = countLines("recv cmd CMD_SET_VOLUME")
-            if (before < 0) { say("تعذّر قراءة سجل الريسيفر."); return@guarded }
+        val open = udpPorts()
+        val sb = StringBuilder()
+        sb.appendLine("المستوى الحالي $vol. المنفذ 51021: " + (open[51021]?.let { "مفتوح (المالك $it)" } ?: "غير ظاهر في القائمة"))
+        sb.appendLine("منافذ UDP الظاهرة: " + open.entries.joinToString { "${it.key}/${it.value}" }.ifEmpty { "لا شيء (القراءة ممنوعة؟)" })
+        // 51021 أولًا بكل الصيغ، ثم باقي منافذ الجذر والنظام بالصيغة الأرجح فقط
+        val plan = ArrayList<Pair<Int, String>>()
+        for (m in listOf("4", "04", "0004", "0", "1", "2", "3", "5", "6", "7", "8", "9", "10")) plan.add(51021 to m)
+        for ((p, uid) in open) if (p != 51021 && (uid == 0 || uid == 1000)) plan.add(p to "4")
+        val extra = ArrayList<String>()
+        for ((p, m) in plan.take(24)) {
+            val before = countLines("dvbstack: dvb_cmd_task recv cmd")
+            if (before < 0) { say(sb.append("تعذّر قراءة سجل الريسيفر.").toString()); return@guarded }
+            val dgBefore = countLines("dvb_cmd_task")
             try { send(p, m, 6, vol.toString()) } catch (e: Exception) { sb.appendLine("المنفذ $p: تعذّر الإرسال (${e.message})"); continue }
             delay(900)
-            val after = countLines("recv cmd CMD_SET_VOLUME")
+            val after = countLines("dvbstack: dvb_cmd_task recv cmd")
             if (after > before) {
                 prefs.directPort = p
                 prefs.directModule = m
                 say(sb.append("نجح: وصل أمر الصوت عبر المنفذ $p بصيغة الوحدة «$m». القناة جاهزة لتجربة التأخير.").toString())
                 return@guarded
             }
+            if (countLines("dvb_cmd_task") > dgBefore) extra.add("$p/$m")
         }
-        say(sb.append("لم يصل أي أمر إلى برنامج البث. هذا لا يضر: سيبقى التطبيق يستخدم القائمة كما هو.").toString())
+        sb.appendLine("لم يصل أي أمر إلى برنامج البث. هذا لا يضر: سيبقى التطبيق يستخدم القائمة كما هو.")
+        if (extra.isNotEmpty()) sb.appendLine("تغيّر سجل dvb_cmd_task عند: " + extra.joinToString())
+        say(sb.toString().trim())
     }
 
     /**
