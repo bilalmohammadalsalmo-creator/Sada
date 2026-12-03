@@ -50,6 +50,9 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
     class PauseResult(val ok: Boolean, val startNs: Long, val resumeNs: Long, val error: String = "")
 
     private companion object {
+        /** انتظار عجلة التحميل بعد «Set Default» قبل أي زر آخر. */
+        const val DEFAULT_SPINNER_MS = 5_000L
+
         /** أزرار قائمة تأخير الصورة: Audio، الأحمر، يسار، يمين، موافق، رجوع. */
         val MENU_KEYS = intArrayOf(222, 183, 21, 22, 23, 4)
     }
@@ -309,9 +312,10 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                     c.setTimeout(30_000) // أوامر طويلة: حتى 120 ضغطة
                     fun keys(vararg k: Int) { c.shell("input keyevent " + k.joinToString(" ")) }
                     keys(222); delay(450); keys(222); delay(1100)
-                    keys(183); delay(900)
                     if (relativeFrom == null) {
-                        keys(*IntArray(125) { 21 }); delay(500)     // تصفير (حتى 60 ث)
+                        // الزر الأحمر = «Set Default»: يصفّر التأخير ويعيد تحميل القناة (عجلة). الأزرار أثناء العجلة تضيع،
+                        // فننتظر انتهاءها قبل أي خطوة (وهذا أضمن من 125 ضغطة يسار).
+                        keys(183); delay(DEFAULT_SPINNER_MS)
                         if (steps > 0) keys(*IntArray(steps) { 22 }) // خطوات 0.5 ث
                     } else if (relDeltaSteps > 0) keys(*IntArray(relDeltaSteps) { 22 })
                     else if (relDeltaSteps < 0) keys(*IntArray(-relDeltaSteps) { 21 })

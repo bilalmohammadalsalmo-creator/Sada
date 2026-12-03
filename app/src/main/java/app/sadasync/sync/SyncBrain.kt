@@ -22,7 +22,7 @@ class SyncBrain(var cfg: Config = Config()) {
 
     data class Config(
         /** نافذة قصيرة للسرعة، وإن لم تكفِ بعد [quickChecks] قياسات نرجع للنافذة الطويلة [windowSec]. */
-        val quickWindowSec: Int = 7,
+        val quickWindowSec: Int = 5,
         val quickChecks: Int = 3,
         val windowSec: Int = 10,
         /** قمة بهذا الوضوح تكفي وحدها لتعديل تأخير صوتنا (تعديل رخيص وسهل التراجع)، لا لتأخير الصورة. */
@@ -44,7 +44,7 @@ class SyncBrain(var cfg: Config = Config()) {
         /** وضوح القمة: الواضحة جدًا، وأدنى وضوح يُعتد به. */
         val strongZ: Float = 11f,
         val weakZ: Float = 7f,
-        val searchEveryMs: Long = 2_000,
+        val searchEveryMs: Long = 1_500,
         /** معايرة يدوية (ms) تُضاف إلى الفرق المقاس. */
         val calibMs: Int = 0,
         val cooldownAfterFailMs: Long = 30_000,

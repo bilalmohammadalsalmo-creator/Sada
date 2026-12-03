@@ -63,6 +63,7 @@ class AutoSyncEngine(
         private const val TICK_MS = 500L
         private const val STEP_EVERY_TICKS = 2
         private const val MEASURE_LIMIT_NS = 180_000_000_000L
+        private const val REPAIR_NS = 90_000_000_000L
         private const val CHANNEL_CHANGE_LIMIT_NS = 75_000_000_000L
         private const val HOLD_RETRY_NS = 30_000_000_000L
         private const val CALIB_MIN_NS = 6_500_000_000L
@@ -130,6 +131,13 @@ class AutoSyncEngine(
     /** غُيّرت القناة ولم نثبّت مطابقة جديدة بعد. */
     @Volatile
     private var afterChannelChange = false
+
+    /**
+     * بعد انقطاع صوتنا وعودته (والتزامن كان مثبّتًا) الصورة لم تتغيّر، فالفرق الجديد من الصوتية وحدها:
+     * نصلحه بتأخير صوتنا فقط ولا نلمس تأخير الصورة، إلا إن عجز تأخير الصوت عن تغطيته.
+     */
+    @Volatile
+    private var repairUntilNs = 0L
 
     /** كتمنا التعليق نحن (وليس المستخدم) لأن المطابقة فشلت بعد تغيير القناة. */
     private var voiceHeldByApp = false
@@ -255,7 +263,7 @@ class AutoSyncEngine(
             want = false
             mark("توقف: لم يجد تطابقًا")
         }
-        if (locked) afterChannelChange = false
+        if (locked) { afterChannelChange = false; repairUntilNs = 0L }
         // بعد تغيير القناة: إن لم نجد صوتًا مشتركًا نكتم التعليق (لا نتركه فوق مباراة ثانية) ونعيد المحاولة كل فترة
         if (voiceHeldByApp && now - heldSinceNs > 1_500_000_000L && pc.ui.value.myAudio) voiceHeldByApp = false // المستخدم أعاده بنفسه
         if (holdOn && playing && gaveUp && afterChannelChange && !voiceHeldByApp) {
@@ -401,9 +409,9 @@ class AutoSyncEngine(
     /** يبدأ القياس من الصفر (زر "مزامنة الآن"). */
     fun resync() {
         mark("ضغطت مزامنة الآن", restart = true)
-        needCalib = true
+        needCalib = prefs.outputLatencyMs == 0 // القيمة المحفوظة تكفي: المعايرة وحدها تأخذ 7 ثوانٍ فأكثر
         synchronized(this) { channelChoice = null }
-        if (measuring) restartCalibration()
+        if (measuring && needCalib) restartCalibration()
         allowMeasuring()
         synchronized(brain) { brain.reset(System.nanoTime()) }
         start()
@@ -423,7 +431,8 @@ class AutoSyncEngine(
     private fun onAudioDisturbed() {
         if (!running) return
         mark("تحميل أو انقطاع في الصوتية")
-        if (measuring) restartCalibration()
+        if (wasLocked && !afterChannelChange) repairUntilNs = System.nanoTime() + REPAIR_NS
+        if (measuring && needCalib) restartCalibration()
         allowMeasuring()
         synchronized(brain) { brain.onExternalRestart(System.nanoTime()) }
     }
@@ -556,9 +565,10 @@ class AutoSyncEngine(
 
     private suspend fun execute(a: SyncBrain.Action) {
         val have = pc.ui.value.delayMs
+        val repair = System.nanoTime() < repairUntilNs
         when (a) {
             is SyncBrain.Action.DelayAudio -> {
-                val step = if (absoluteVideo()) {
+                val step = if (absoluteVideo() && !repair) {
                     DelayPlan.early(a.ms, have, prefs.videoDelayMs, true)
                 } else null
                 if (step is DelayPlan.Step.Video) applyVideo(step)
@@ -568,7 +578,11 @@ class AutoSyncEngine(
                 if (have >= a.rawOffsetMs) {
                     // صوتك مؤخَّر أصلًا: يكفي تقليل تأخيره بدل تأخير الصورة
                     applyAudioDelta(-a.rawOffsetMs, "تقليل تأخير صوتك ${a.rawOffsetMs} م.ث")
+                } else if (repair && have > 0) {
+                    // بعد انقطاع الصوتية: نقلّل ما نستطيع من تأخير صوتنا ولا نلمس الصورة
+                    applyAudioDelta(-have, "الصوتية عادت متأخرة: صوتك صار بلا تأخير")
                 } else if (absoluteVideo()) {
+                    repairUntilNs = 0L // تأخير صوتنا لا يكفي: لا بد من الصورة
                     val step = DelayPlan.late(a.rawOffsetMs, a.ms, have, prefs.videoDelayMs, true)
                     if (step is DelayPlan.Step.Video) applyVideo(step)
                     else synchronized(brain) {

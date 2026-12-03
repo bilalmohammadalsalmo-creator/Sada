@@ -61,6 +61,7 @@ class PanelAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         AppLog.d("accessibility service connected")
+        App.instance.autoSync.control.direct.onResult = { msg -> handler.post { showHud(msg, true) } }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit

@@ -111,6 +111,19 @@ class PanelView(ctx: Context) : View(ctx) {
                 // تُغلق اللوحة ثم تُكتم القناة ست ثوانٍ والصورة ظاهرة
                 onCenter = { e.testChannelMute(2500); true },
             ),
+            Row(
+                "اختبار قناة الأوامر", { "اضغط" },
+                // تُغلق اللوحة ثم يعمل الاختبار والقناة ظاهرة؛ النتيجة تظهر فوق القناة وتفاصيلها في «التشخيص»
+                onCenter = { e.control.direct.startProbeChannel(); true },
+            ),
+            Row(
+                "تجربة تأخير الصورة 10 ث", { "اضغط" },
+                onCenter = { e.control.direct.startTry(10, calibrate = true, startAfterSec = 4); true },
+            ),
+            Row(
+                "إعادة التأخير المباشر إلى صفر", { "اضغط" },
+                onCenter = { e.control.direct.startTry(0, calibrate = false, startAfterSec = 4); true },
+            ),
             Row("إغلاق", { "" }, onCenter = { true }),
         )
     }

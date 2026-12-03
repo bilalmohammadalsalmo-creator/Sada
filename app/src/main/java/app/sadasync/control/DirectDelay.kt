@@ -36,6 +36,10 @@ class DirectDelay(
 
     private fun say(s: String) { _text.value = s }
 
+    /** ملخص قصير يُعرض فوق القناة (الاختبار يبدأ من اللوحة العائمة والتطبيق مغلق). */
+    @Volatile
+    var onResult: ((String) -> Unit)? = null
+
     // نطاق خاص: الاختبار يكمل حتى لو خرج المستخدم من شاشة التشخيص
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -94,6 +98,7 @@ class DirectDelay(
                 prefs.directPort = p
                 prefs.directModule = m
                 say(sb.append("نجح: وصل أمر الصوت عبر المنفذ $p بصيغة الوحدة «$m». القناة جاهزة لتجربة التأخير.").toString())
+                onResult?.invoke("قناة الأوامر: نجحت ✓")
                 return@guarded
             }
             if (countLines("dvb_cmd_task") > dgBefore) extra.add("$p/$m")
@@ -101,6 +106,7 @@ class DirectDelay(
         sb.appendLine("لم يصل أي أمر إلى برنامج البث. هذا لا يضر: سيبقى التطبيق يستخدم القائمة كما هو.")
         if (extra.isNotEmpty()) sb.appendLine("تغيّر سجل dvb_cmd_task عند: " + extra.joinToString())
         say(sb.toString().trim())
+        onResult?.invoke("قناة الأوامر: لم يصل أمر (التفاصيل في التشخيص)")
     }
 
     /**
@@ -158,6 +164,7 @@ class DirectDelay(
             prefs.directDelayOk = false
         }
         say(sb.toString().trim())
+        onResult?.invoke(if (!calibrate) "أُرسل أمر التصفير (التفاصيل في التشخيص)" else if (prefs.directDelayOk) "التأخير المباشر: نجح ✓" else "التأخير المباشر: لم ينجح (التفاصيل في التشخيص)")
     }
 
     /** يرسل التأخير بالوحدات المعايَرة. يعيد التأخير المطبَّق بالميلي ثانية، أو null إن لم يكن الأمر المباشر جاهزًا. */
