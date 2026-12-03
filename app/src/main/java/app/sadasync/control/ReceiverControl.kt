@@ -50,9 +50,6 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
     class PauseResult(val ok: Boolean, val startNs: Long, val resumeNs: Long, val error: String = "")
 
     private companion object {
-        /** انتظار عجلة التحميل بعد «Set Default» قبل أي زر آخر. */
-        const val DEFAULT_SPINNER_MS = 5_000L
-
         /** أزرار قائمة تأخير الصورة: Audio، الأحمر، يسار، يمين، موافق، رجوع. */
         val MENU_KEYS = intArrayOf(222, 183, 21, 22, 23, 4)
     }
@@ -312,19 +309,18 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                     c.setTimeout(30_000) // أوامر طويلة: حتى 120 ضغطة
                     fun keys(vararg k: Int) { c.shell("input keyevent " + k.joinToString(" ")) }
                     keys(222); delay(450); keys(222); delay(1100)
+                    if (relativeFrom == null && totalMs == 0) {
+                        // تصفير كامل (إيقاف صدى): الأحمر = «Set Default» ثلاث مرات، تفصل بينها مهلة لانتهاء عجلة القناة
+                        repeat(3) { keys(183); delay(2500) }
+                    } else {
+                    keys(183); delay(900)
                     if (relativeFrom == null) {
-                        // الزر الأحمر = «Set Default»: يصفّر التأخير ويعيد تحميل القناة (عجلة)، والأزرار أثناءها تضيع.
-                        keys(183)
-                        if (steps == 0) delay(DEFAULT_SPINNER_MS) // تصفير فقط: ننتظر العجلة ثم موافق
-                        else {
-                            // الطريقة القديمة التي ثبتت جودتها: الأحمر ثم ضغطات يسار تغطي العجلة ثم خطوات يمين
-                            delay(900)
-                            keys(*IntArray(125) { 21 }); delay(500)
-                            keys(*IntArray(steps) { 22 }) // خطوات 0.5 ث
-                        }
+                        keys(*IntArray(125) { 21 }); delay(500)     // تصفير (حتى 60 ث)
+                        if (steps > 0) keys(*IntArray(steps) { 22 }) // خطوات 0.5 ث
                     } else if (relDeltaSteps > 0) keys(*IntArray(relDeltaSteps) { 22 })
                     else if (relDeltaSteps < 0) keys(*IntArray(-relDeltaSteps) { 21 })
                     delay(900 + (if (relativeFrom == null) steps else Math.abs(relDeltaSteps)) * 15L)
+                    }
                     keys(23); delay(900)   // موافق: تثبيت الفارق قبل الخروج
                     // القائمة تبقى ظاهرة بعد الموافق وتحتاج رجوعين إضافيين لتُغلق تمامًا
                     repeat(3) { keys(4); delay(600) }
