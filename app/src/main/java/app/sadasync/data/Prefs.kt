@@ -120,6 +120,11 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("voice_mute_key", 0)
         set(v) = sp.edit().putInt("voice_mute_key", v).apply()
 
+    /** زر يحدّث الصوتية الشغّالة (0 = غير محدد). */
+    var refreshAudioKey: Int
+        get() = sp.getInt("refresh_audio_key", 0)
+        set(v) = sp.edit().putInt("refresh_audio_key", v).apply()
+
     /** التقاط صوت القناة عبر Echo (يتطلب وصول الريسيفر). */
     var captureEcho: Boolean
         get() = sp.getBoolean("capture_echo", true)
