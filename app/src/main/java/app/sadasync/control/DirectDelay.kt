@@ -2,10 +2,7 @@ package app.sadasync.control
 
 import app.sadasync.data.Prefs
 import app.sadasync.util.AppLog
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,15 +32,6 @@ class DirectDelay(
     private var busy = false
 
     private fun say(s: String) { _text.value = s }
-
-    // نطاق خاص: الاختبار يكمل حتى لو خرج المستخدم من شاشة التشخيص
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    fun startProbeChannel() { scope.launch { probeChannel() } }
-
-    fun startTry(value: Int, calibrate: Boolean, startAfterSec: Int) {
-        scope.launch { trySet(value, calibrate, startAfterSec) }
-    }
 
     private fun send(port: Int, module: String, cmd: Int, content: String) {
         val payload = "$module\n${"%04d".format(cmd)}\n$content".toByteArray()

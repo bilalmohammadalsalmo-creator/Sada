@@ -287,16 +287,22 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
      * يضبط تأخير الصورة في قائمة الريسيفر الأصلية إلى [totalMs] (يُقرَّب إلى مضاعف 500 م.ث لأعلى):
      * Audio مرتين ← الأحمر «Delay» ← يسار ×N للتصفير ← يمين بعدد الخطوات ← رجوع ×2.
      */
-    suspend fun setVideoDelay(totalMs: Int): VideoDelayResult = vdLock.withLock {
+    /**
+     * [relativeFrom] == null: قيمة مطلقة (تصفير بـ125 ضغطة ثم الخطوات).
+     * غير null: نضيف أو ننقص الفرق عن [relativeFrom] فقط بدون تصفير، لأن التصفير قد لا يمرّ (الريسيفر يعيد
+     * بدء التأخير ويتجاهل الأزرار أثناء ذلك)، وعندها كانت الخطوات تُضاف فوق القيمة الباقية.
+     */
+    suspend fun setVideoDelay(totalMs: Int, relativeFrom: Int? = null): VideoDelayResult = vdLock.withLock {
         withContext(Dispatchers.IO) {
             // الطريق المباشر إن نجح اختباره على هذا الجهاز؛ وإلا (أو إن فشل) نرجع للقائمة
-            direct.applyMs(totalMs)?.let { ms ->
+            if (relativeFrom == null) direct.applyMs(totalMs)?.let { ms ->
                 prefs.videoDelayMs = ms
                 return@withContext VideoDelayResult(true, ms)
             }
             val port = prefs.adbPortFound
             if (port <= 0) return@withContext VideoDelayResult(false, 0, "نفّذ «طلب وصول الريسيفر» أولًا")
             val steps = ((totalMs + 499) / 500).coerceIn(0, 120) // حتى 60 ث
+            val relDeltaSteps = if (relativeFrom == null) 0 else (steps - (relativeFrom + 499) / 500).coerceIn(-120, 120)
             try {
                 injectingUntilNs = System.nanoTime() + 60_000_000_000L
                 adb.connect(host = prefs.adbHost, port = port, authWaitMs = 8_000).use { c ->
@@ -304,12 +310,14 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                     fun keys(vararg k: Int) { c.shell("input keyevent " + k.joinToString(" ")) }
                     keys(222); delay(450); keys(222); delay(1100)
                     keys(183); delay(900)
-                    keys(*IntArray(125) { 21 }); delay(500)     // تصفير (حتى 60 ث)
-                    if (steps > 0) keys(*IntArray(steps) { 22 }) // خطوات 0.5 ث
-                    delay(900 + steps * 15L)
+                    if (relativeFrom == null) {
+                        keys(*IntArray(125) { 21 }); delay(500)     // تصفير (حتى 60 ث)
+                        if (steps > 0) keys(*IntArray(steps) { 22 }) // خطوات 0.5 ث
+                    } else if (relDeltaSteps > 0) keys(*IntArray(relDeltaSteps) { 22 })
+                    else if (relDeltaSteps < 0) keys(*IntArray(-relDeltaSteps) { 21 })
+                    delay(900 + (if (relativeFrom == null) steps else Math.abs(relDeltaSteps)) * 15L)
                     keys(23); delay(900)   // موافق: تثبيت الفارق قبل الخروج
-                    // القائمة تبقى ظاهرة بعد الموافق وتحتاج رجوعين إضافيين لتُغلق تمامًا
-                    repeat(3) { keys(4); delay(600) }
+                    keys(4)                // خروج من القائمة إن بقيت مفتوحة
                 }
                 prefs.videoDelayMs = steps * 500
                 status = Status(Method.ADB, "تحكم عبر ADB المحلي (منفذ $port)")

@@ -521,14 +521,15 @@ private fun SettingsTab() {
     var trigger by remember { mutableIntStateOf(prefs.triggerKey) }
     var autoResync by remember { mutableStateOf(prefs.autoResyncOnChannelChange) }
     var autoSync by remember { mutableStateOf(prefs.autoSyncEnabled) }
+    var longBack by remember { mutableStateOf(prefs.longBackStops) }
+    var holdVoice by remember { mutableStateOf(prefs.holdVoiceAfterChannelChange) }
     var fromMic by remember { mutableStateOf(prefs.captureFromMic) }
     var mode by remember { mutableIntStateOf(prefs.controlMode) }
     var pauseKey by remember { mutableIntStateOf(prefs.pauseKey) }
     var resumeKey by remember { mutableIntStateOf(prefs.resumeKey) }
     var calib by remember { mutableIntStateOf(prefs.calibMs) }
     var voiceKey by remember { mutableIntStateOf(prefs.voiceMuteKey) }
-    var refreshKey by remember { mutableIntStateOf(prefs.refreshAudioKey) }
-    // 0 = لا شيء، 1 = زر فتح اللوحة، 2 = زر الإيقاف المؤقت، 3 = زر الاستئناف، 4 = زر كتم التعليق، 5 = زر تحديث الصوتية
+    // 0 = لا شيء، 1 = زر فتح اللوحة، 2 = زر الإيقاف المؤقت، 3 = زر الاستئناف، 4 = زر كتم التعليق
     var learning by remember { mutableIntStateOf(0) }
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -542,6 +543,14 @@ private fun SettingsTab() {
         ToggleRow("إعادة القياس بعد تغيير القناة", autoResync) {
             autoResync = it
             prefs.autoResyncOnChannelChange = it
+        }
+        ToggleRow("كتم التعليق إن لم يتطابق بعد تغيير القناة", holdVoice, "يعيد المحاولة وحده كل نصف دقيقة") {
+            holdVoice = it
+            prefs.holdVoiceAfterChannelChange = it
+        }
+        ToggleRow("ضغطة طويلة على Back توقف صدى", longBack, "توقف التعليق وتصفّر تأخير الصورة") {
+            longBack = it
+            prefs.longBackStops = it
         }
         ToggleRow("التقاط صوت القناة من الميكروفون", fromMic, "احتياطي: يعمل فقط إن لم يتوفر وصول الريسيفر") {
             fromMic = it
@@ -588,11 +597,6 @@ private fun SettingsTab() {
             if (voiceKey == 0) "غير محدد" else keyName(voiceKey),
             "اضغط ثم اختر زرًا. زر الكتم العادي في الريموت يبقى لصوت القناة",
         ) { learning = 4 }
-        ValueRow(
-            "زر تحديث الصوتية",
-            if (refreshKey == 0) "غير محدد" else keyName(refreshKey),
-            "اختصار يعيد تحميل الصوتية الشغّالة. اضغط ثم اختر زرًا",
-        ) { learning = 5 }
         ValueRow("التوقيت الحالي لصوتك", "${fmtDelay(ui.delayMs)} ث", "اضغط للتصفير") { app.player.setDelay(0) }
         Spacer(Modifier.height(24.dp))
     }
@@ -605,16 +609,7 @@ private fun SettingsTab() {
                     2 -> { prefs.pauseKey = it; pauseKey = it }
                     3 -> { prefs.resumeKey = it; resumeKey = it }
                     // أزرار الصوت والتنقل وزر فتح اللوحة محجوزة
-                    else -> if (it != prefs.triggerKey && it !in reservedKeys) {
-                        // الزر الواحد لوظيفة واحدة
-                        if (learning == 4) {
-                            prefs.voiceMuteKey = it; voiceKey = it
-                            if (refreshKey == it) { prefs.refreshAudioKey = 0; refreshKey = 0 }
-                        } else {
-                            prefs.refreshAudioKey = it; refreshKey = it
-                            if (voiceKey == it) { prefs.voiceMuteKey = 0; voiceKey = 0 }
-                        }
-                    }
+                    else -> if (it != prefs.triggerKey && it !in reservedKeys) { prefs.voiceMuteKey = it; voiceKey = it }
                 }
                 learning = 0
             },
@@ -679,10 +674,6 @@ private fun DiagnosticsTab() {
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PageHeader(SadaIcon.Pulse, "التشخيص", "إن لم تعمل المزامنة، هنا تعرف أي جزء ناقص")
 
-        SadaCard(Modifier.fillMaxWidth()) {
-            Text("توقيت آخر مزامنة (صوّر هذا المربع)", style = MaterialTheme.typography.titleMedium)
-            Text(eng.timing.ifEmpty { "لم تبدأ بعد" }, fontSize = 17.sp)
-        }
         DirectDelayCard()
         StudyCard()
 

@@ -29,6 +29,14 @@ class PanelAccessibilityService : AccessibilityService() {
     private var lastInteraction = 0L
     private var swallowUp = -1
 
+    private var longBackFired = false
+    private val longBack = Runnable {
+        longBackFired = true
+        val app = App.instance
+        app.autoSync.fullStop()
+        showHud("أُوقف صدى", true)
+    }
+
     private val ticker = object : Runnable {
         override fun run() {
             val p = panel ?: return
@@ -115,14 +123,6 @@ class PanelAccessibilityService : AccessibilityService() {
                 }
                 return true
             }
-            // اختصار تحديث الصوتية
-            if (app.prefs.refreshAudioKey != 0 && code == app.prefs.refreshAudioKey && code != app.prefs.triggerKey) {
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                    app.player.refresh()
-                    showHud("يحدّث الصوتية…", false)
-                }
-                return true
-            }
             if (isVolumeKey(code) && app.prefs.volKeysForApp) {
                 if (event.action == KeyEvent.ACTION_DOWN) {
                     app.player.nudgeVolume(if (code == KeyEvent.KEYCODE_VOLUME_UP) +5 else -5)
@@ -133,6 +133,23 @@ class PanelAccessibilityService : AccessibilityService() {
         }
 
         if (panel != null) return handlePanelKey(event)
+
+        // ضغطة طويلة على Back أثناء التعليق: نوقف صدى كله (وليس ضغطة Back العادية)
+        if (code == KeyEvent.KEYCODE_BACK && app.prefs.longBackStops &&
+            (app.player.ui.value.playing || app.autoSync.running)
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount == 0) {
+                    longBackFired = false
+                    handler.removeCallbacks(longBack)
+                    handler.postDelayed(longBack, LONG_BACK_MS)
+                } else if (longBackFired) return true // لا نترك النظام يفسّرها ضغطة طويلة أخرى
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                handler.removeCallbacks(longBack)
+                if (longBackFired) { longBackFired = false; return true }
+            }
+            return false
+        }
 
         if (code == app.prefs.triggerKey) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
@@ -285,5 +302,6 @@ class PanelAccessibilityService : AccessibilityService() {
         private const val DOUBLE_PRESS_MS = 700L
         private const val IDLE_HIDE_MS = 20_000L
         private const val RESYNC_DELAY_MS = 2_500L
+        private const val LONG_BACK_MS = 1_500L
     }
 }

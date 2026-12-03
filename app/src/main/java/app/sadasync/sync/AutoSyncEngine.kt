@@ -41,8 +41,6 @@ data class EngineUi(
     val brain: SyncBrain.Info = SyncBrain.Info(text = "متوقف"),
     val lastAction: String = "",
     val actionsCount: Int = 0,
-    /** أين ذهب وقت آخر مزامنة: حدث في كل سطر مع الثانية التي وقع فيها. */
-    val timing: String = "",
 )
 
 /**
@@ -63,11 +61,13 @@ class AutoSyncEngine(
         private const val TICK_MS = 500L
         private const val STEP_EVERY_TICKS = 2
         private const val MEASURE_LIMIT_NS = 180_000_000_000L
+        private const val CHANNEL_CHANGE_LIMIT_NS = 75_000_000_000L
+        private const val HOLD_RETRY_NS = 30_000_000_000L
         private const val CALIB_MIN_NS = 6_500_000_000L
         private const val CALIB_MAX_NS = 12_000_000_000L
         private const val CALIB_Z = 20f
         private const val CALIB_SILENT_LIMIT_NS = 75_000_000_000L
-        private const val SETTLE_MS = 2_000
+        private const val SETTLE_MS = 3_000
     }
 
     val chanEnv = EnvelopeStore(180)
@@ -113,17 +113,23 @@ class AutoSyncEngine(
     @Volatile
     private var calibStartNs = 0L
 
-    /**
-     * المعايرة تأخذ حتى 12 ثانية وتأخر خرج الصوت ثابت على الجهاز نفسه: نعايرها مرة ونحفظها، ولا نعيدها إلا
-     * إذا طلب المستخدم "مزامنة الآن".
-     */
+    /** صوتنا بدأ من جديد (أو طلب المستخدم مزامنة): نعيد المعايرة عند أول قياس. */
     @Volatile
-    private var needCalib = prefs.outputLatencyMs == 0
+    private var needCalib = true
     private var voiceMuted = false
 
     /** لم تنجح المطابقة خلال المهلة: نتوقف عن كتم التعليق حتى يطلب المستخدم أو يتغير شيء. */
     @Volatile
     private var gaveUp = false
+
+    /** غُيّرت القناة ولم نثبّت مطابقة جديدة بعد. */
+    @Volatile
+    private var afterChannelChange = false
+
+    /** كتمنا التعليق نحن (وليس المستخدم) لأن المطابقة فشلت بعد تغيير القناة. */
+    private var voiceHeldByApp = false
+    private var nextRetryNs = 0L
+    private var heldSinceNs = 0L
 
     /** المستخدم زامن يدويًا: لا نعيد القياس من تلقاء أنفسنا. */
     @Volatile
@@ -140,26 +146,6 @@ class AutoSyncEngine(
     private var channelChoice: Boolean? = null
     private var wasLocked = false
     private var lastAction = ""
-
-    private val marks = ArrayList<Pair<Long, String>>()
-    private var marksStartNs = System.nanoTime()
-    private var lastChecks = 0
-
-    /** يسجل حدثًا في توقيت المزامنة؛ [restart] يبدأ العدّ من الصفر. */
-    private fun mark(text: String, restart: Boolean = false) = synchronized(marks) {
-        val now = System.nanoTime()
-        if (restart) {
-            marks.clear()
-            marksStartNs = now
-        }
-        // الحدث المتكرر يبقى بسطر واحد مع آخر وقت له
-        if (marks.lastOrNull()?.second == text) marks.removeAt(marks.size - 1)
-        marks.add((now - marksStartNs) / 1_000_000_000L to text)
-        if (marks.size > 18) marks.removeAt(0)
-        AppLog.d("timing ${marks.last().first}s $text")
-    }
-
-    private fun timingText() = synchronized(marks) { marks.joinToString("\n") { "ثانية ${it.first}: ${it.second}" } }
 
     /** كتم المستخدم القناة والتعليق متوقف: يبقى حتى يضغط زر الكتم أو رفع الصوت. */
     @Volatile
@@ -237,16 +223,37 @@ class AutoSyncEngine(
         val locked = brain.info.phase == SyncBrain.Phase.LOCKED
         val tapping = now < tapUntilNs
         var want = playing && enabled && usingEcho && !locked && !gaveUp && !manualDone && !tapping
-        if (want && measuring && now - measuringSinceNs > MEASURE_LIMIT_NS) {
+        val holdOn = prefs.holdVoiceAfterChannelChange
+        val limitNs = if (afterChannelChange && holdOn) CHANNEL_CHANGE_LIMIT_NS else MEASURE_LIMIT_NS
+        if (want && measuring && now - measuringSinceNs > limitNs) {
             gaveUp = true
             want = false
-            mark("توقف: لم يجد تطابقًا")
+        }
+        if (locked) afterChannelChange = false
+        // بعد تغيير القناة: إن لم نجد صوتًا مشتركًا نكتم التعليق (لا نتركه فوق مباراة ثانية) ونعيد المحاولة كل فترة
+        if (voiceHeldByApp && now - heldSinceNs > 1_500_000_000L && pc.ui.value.myAudio) voiceHeldByApp = false // المستخدم أعاده بنفسه
+        if (holdOn && playing && gaveUp && afterChannelChange && !voiceHeldByApp) {
+            voiceHeldByApp = true
+            heldSinceNs = now
+            nextRetryNs = now + HOLD_RETRY_NS
+            pc.setMyAudio(false)
+            note("لم تتطابق الصوتية مع القناة الجديدة: كتمتُ التعليق وسأعيد المحاولة كل نصف دقيقة")
+        }
+        if (voiceHeldByApp) {
+            if (locked || !playing) {
+                voiceHeldByApp = false
+                if (playing) {
+                    pc.setMyAudio(true)
+                    note("تطابقت الصوتية مع القناة: أعدتُ التعليق")
+                }
+            } else if (gaveUp && now > nextRetryNs) {
+                nextRetryNs = now + HOLD_RETRY_NS
+                allowMeasuring()
+                synchronized(brain) { brain.onChannelRestart(now + 700_000_000L) }
+            }
         }
         // نتيجة مزامنة جديدة: نعود للتوجيه التلقائي (التعليق وحده) حتى لو ضُغط زر الكتم سابقًا
-        if (locked && !wasLocked) {
-            channelChoice = null
-            mark("✓ تزامن")
-        }
+        if (locked && !wasLocked) channelChoice = null
         wasLocked = locked
         if (want && !measuring) {
             channelChoice = null // القياس يحتاج صوت القناة مسموعًا
@@ -347,9 +354,23 @@ class AutoSyncEngine(
         }
     }
 
+    /**
+     * إيقاف كامل بضغطة واحدة (ضغطة طويلة على Back): يوقف التعليق والمزامنة، يعيد صوت القناة،
+     * ويصفّر تأخير الصورة في الريسيفر. لا يغيّر تفضيل «المزامنة التلقائية»، فيعمل كل شيء من جديد
+     * حين تشغّل الصوتية ثانية.
+     */
+    fun fullStop() {
+        releaseForStudy()
+        voiceHeldByApp = false
+        afterChannelChange = false
+        pc.stop()
+        pc.setMyAudio(true)
+        if (prefs.adbPortFound > 0 && (prefs.videoDelayMs > 0 || !videoTrusted)) resetVideoDelay()
+        else note("أُوقف صدى")
+    }
+
     /** يبدأ القياس من الصفر (زر "مزامنة الآن"). */
     fun resync() {
-        mark("ضغطت مزامنة الآن", restart = true)
         needCalib = true
         synchronized(this) { channelChoice = null }
         if (measuring) restartCalibration()
@@ -361,16 +382,15 @@ class AutoSyncEngine(
     /** يُستدعى عند تغيير القناة على الريسيفر: التأخير السابق انتهى ومحتوى القناة تغيّر. */
     fun onChannelChange() {
         videoTrusted = false
+        afterChannelChange = true
         if (!running) return
-        mark("تغيير القناة", restart = true)
         allowMeasuring()
         synchronized(brain) { brain.onChannelRestart(System.nanoTime() + 1_500_000_000L) }
     }
 
-    /** انقطع صوتنا أو حُدّث: نُبقي التأخير والمعايرة كما هي، ونتحقق من صوتنا الجديد فقط. */
     private fun onAudioDisturbed() {
+        needCalib = true
         if (!running) return
-        mark("تحميل أو انقطاع في الصوتية")
         if (measuring) restartCalibration()
         allowMeasuring()
         synchronized(brain) { brain.onExternalRestart(System.nanoTime()) }
@@ -420,7 +440,6 @@ class AutoSyncEngine(
             }
             needCalib = false
             calibrating = false
-            mark(if (found) "انتهت المعايرة" else "فشلت المعايرة")
             measuringSinceNs = System.nanoTime()
             synchronized(brain) { brain.onChannelRestart(System.nanoTime() + 700_000_000L) }
             updateRoute()
@@ -430,7 +449,6 @@ class AutoSyncEngine(
     // ------------------------------------------------------------ الحلقة الرئيسية
 
     private suspend fun run() {
-        mark("بدأت المزامنة", restart = true)
         publish(captureText = "يبدأ…")
         allowMeasuring()
         if (!prepareEcho() &&
@@ -455,12 +473,6 @@ class AutoSyncEngine(
             } else if (tick % STEP_EVERY_TICKS == 0 && (!usingEcho || measuring)) {
                 brain.latencyMs = if (usingEcho) prefs.outputLatencyMs else 0
                 val actions = brain.step(System.nanoTime(), chanPcm, pc.refPcm)
-                val b = brain.info
-                if (b.checks != lastChecks) {
-                    lastChecks = b.checks
-                    // سطر واحد لكل مجموعة قياسات، حتى لا تزيح بقية الأحداث
-                    if (b.checks > 0) mark(if (b.offsetMs == null && b.peakLagMs == null) "يقيس ولا يجد تطابقًا" else "يقيس")
-                }
                 // قد يكون المستخدم انتقل للمزامنة اليدوية أثناء الحساب: لا ننفّذ شيئًا عندها
                 if (usingEcho && !measuring && actions.isNotEmpty()) brain.reset(System.nanoTime())
                 else for (a in actions) execute(a)
@@ -486,7 +498,6 @@ class AutoSyncEngine(
             control = control.status.detail,
             lastAction = lastAction,
             actionsCount = actionsCount,
-            timing = timingText(),
         )
     }
 
@@ -494,7 +505,6 @@ class AutoSyncEngine(
         lastAction = text
         actionsCount++
         AppLog.d("action: $text")
-        mark(text)
     }
 
     // ------------------------------------------------------------ التنفيذ
@@ -507,7 +517,7 @@ class AutoSyncEngine(
         when (a) {
             is SyncBrain.Action.DelayAudio -> {
                 val step = if (absoluteVideo()) {
-                    DelayPlan.early(a.ms, have, prefs.videoDelayMs, videoTrusted)
+                    DelayPlan.early(a.ms, have, prefs.videoDelayMs, true)
                 } else null
                 if (step is DelayPlan.Step.Video) applyVideo(step)
                 else applyAudioDelta(a.ms, "تأخير صوتك ${a.ms} م.ث")
@@ -517,7 +527,7 @@ class AutoSyncEngine(
                     // صوتك مؤخَّر أصلًا: يكفي تقليل تأخيره بدل تأخير الصورة
                     applyAudioDelta(-a.rawOffsetMs, "تقليل تأخير صوتك ${a.rawOffsetMs} م.ث")
                 } else if (absoluteVideo()) {
-                    val step = DelayPlan.late(a.rawOffsetMs, a.ms, have, prefs.videoDelayMs, videoTrusted)
+                    val step = DelayPlan.late(a.rawOffsetMs, a.ms, have, prefs.videoDelayMs, true)
                     if (step is DelayPlan.Step.Video) applyVideo(step)
                     else synchronized(brain) {
                         brain.onApplyFailed(System.nanoTime(), "الفرق أكبر من حد تأخير الصورة في الريسيفر")
@@ -532,9 +542,8 @@ class AutoSyncEngine(
     /** يضبط تأخير الصورة (وتأخير صوتنا معه)، ثم ينتظر استقرار الريسيفر قبل أن يقيس من جديد. */
     private suspend fun applyVideo(step: DelayPlan.Step.Video) {
         publish()
-        val before = if (videoTrusted) prefs.videoDelayMs else 0
-        mark("يبدأ ضبط تأخير الصورة")
-        val r = control.setVideoDelay(step.videoMs)
+        val before = prefs.videoDelayMs
+        val r = control.setVideoDelay(step.videoMs, relativeFrom = before)
         if (!r.ok) {
             videoTrusted = false
             synchronized(brain) { brain.onApplyFailed(System.nanoTime(), "تعذّر ضبط تأخير الصورة: ${r.error}") }
@@ -600,8 +609,8 @@ class AutoSyncEngine(
                     // الصورة تتأخر عبر قائمة الريسيفر بخطوات 0.5 ث: نضيف الفرق المقاس إلى التأخير الحالي،
                     // ويُعوَّض الفائض (بسبب التقريب لأعلى) بتأخير صوتنا.
                     val addMs = DelayPlan.roundUp(offsetMs)
-                    val base = if (videoTrusted) prefs.videoDelayMs else 0
-                    val r = control.setVideoDelay(base + addMs)
+                    val base = prefs.videoDelayMs
+                    val r = control.setVideoDelay(base + addMs, relativeFrom = base)
                     videoTrusted = r.ok
                     if (!r.ok) {
                         note("تعذّر ضبط تأخير الصورة: ${r.error}")
@@ -789,10 +798,7 @@ class AutoSyncEngine(
                 if (!_ui.value.enabled) throw CancellationException("autosync stopped")
                 onData()
                 feed?.add(endNs, pcm, n)
-                if (env?.add(endNs, pcm, n) == true) {
-                    if (measuring) mark("انقطع التقاط صوت القناة")
-                    synchronized(brain) { brain.onChannelRestart(endNs) }
-                }
+                if (env?.add(endNs, pcm, n) == true) synchronized(brain) { brain.onChannelRestart(endNs) }
             },
         )
     }

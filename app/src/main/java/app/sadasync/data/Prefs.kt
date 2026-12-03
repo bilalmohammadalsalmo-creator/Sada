@@ -40,6 +40,16 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("auto_resync", true)
         set(v) = sp.edit().putBoolean("auto_resync", v).apply()
 
+    /** ضغطة طويلة على Back (أثناء التعليق) توقف صدى كله وتصفّر تأخير الصورة. */
+    var longBackStops: Boolean
+        get() = sp.getBoolean("long_back_stops", true)
+        set(v) = sp.edit().putBoolean("long_back_stops", v).apply()
+
+    /** بعد تغيير القناة وفشل المطابقة: نكتم التعليق ونعيد المحاولة بدل أن يستمر فوق مباراة ثانية. */
+    var holdVoiceAfterChannelChange: Boolean
+        get() = sp.getBoolean("hold_voice_after_channel", true)
+        set(v) = sp.edit().putBoolean("hold_voice_after_channel", v).apply()
+
     var userSourcesJson: String
         get() = sp.getString("user_sources", "[]") ?: "[]"
         set(v) = sp.edit().putString("user_sources", v).apply()
@@ -109,11 +119,6 @@ class Prefs(ctx: Context) {
     var voiceMuteKey: Int
         get() = sp.getInt("voice_mute_key", 0)
         set(v) = sp.edit().putInt("voice_mute_key", v).apply()
-
-    /** زر يحدّث الصوتية الشغّالة (0 = غير محدد). */
-    var refreshAudioKey: Int
-        get() = sp.getInt("refresh_audio_key", 0)
-        set(v) = sp.edit().putInt("refresh_audio_key", v).apply()
 
     /** التقاط صوت القناة عبر Echo (يتطلب وصول الريسيفر). */
     var captureEcho: Boolean
