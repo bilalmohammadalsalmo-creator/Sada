@@ -569,7 +569,7 @@ class AutoSyncEngine(
         when (a) {
             is SyncBrain.Action.DelayAudio -> {
                 val step = if (absoluteVideo() && !repair) {
-                    DelayPlan.early(a.ms, have, prefs.videoDelayMs, true)
+                    DelayPlan.early(a.ms, have, prefs.videoDelayMs, videoTrusted)
                 } else null
                 if (step is DelayPlan.Step.Video) applyVideo(step)
                 else applyAudioDelta(a.ms, "تأخير صوتك ${a.ms} م.ث")
@@ -583,7 +583,7 @@ class AutoSyncEngine(
                     applyAudioDelta(-have, "الصوتية عادت متأخرة: صوتك صار بلا تأخير")
                 } else if (absoluteVideo()) {
                     repairUntilNs = 0L // تأخير صوتنا لا يكفي: لا بد من الصورة
-                    val step = DelayPlan.late(a.rawOffsetMs, a.ms, have, prefs.videoDelayMs, true)
+                    val step = DelayPlan.late(a.rawOffsetMs, a.ms, have, prefs.videoDelayMs, videoTrusted)
                     if (step is DelayPlan.Step.Video) applyVideo(step)
                     else synchronized(brain) {
                         brain.onApplyFailed(System.nanoTime(), "الفرق أكبر من حد تأخير الصورة في الريسيفر")
@@ -598,9 +598,9 @@ class AutoSyncEngine(
     /** يضبط تأخير الصورة (وتأخير صوتنا معه)، ثم ينتظر استقرار الريسيفر قبل أن يقيس من جديد. */
     private suspend fun applyVideo(step: DelayPlan.Step.Video) {
         publish()
-        val before = prefs.videoDelayMs
+        val before = if (videoTrusted) prefs.videoDelayMs else 0
         mark("يبدأ ضبط تأخير الصورة")
-        val r = control.setVideoDelay(step.videoMs, relativeFrom = before)
+        val r = control.setVideoDelay(step.videoMs)
         if (!r.ok) {
             videoTrusted = false
             synchronized(brain) { brain.onApplyFailed(System.nanoTime(), "تعذّر ضبط تأخير الصورة: ${r.error}") }
@@ -666,8 +666,8 @@ class AutoSyncEngine(
                     // الصورة تتأخر عبر قائمة الريسيفر بخطوات 0.5 ث: نضيف الفرق المقاس إلى التأخير الحالي،
                     // ويُعوَّض الفائض (بسبب التقريب لأعلى) بتأخير صوتنا.
                     val addMs = DelayPlan.roundUp(offsetMs)
-                    val base = prefs.videoDelayMs
-                    val r = control.setVideoDelay(base + addMs, relativeFrom = base)
+                    val base = if (videoTrusted) prefs.videoDelayMs else 0
+                    val r = control.setVideoDelay(base + addMs)
                     videoTrusted = r.ok
                     if (!r.ok) {
                         note("تعذّر ضبط تأخير الصورة: ${r.error}")

@@ -313,10 +313,15 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                     fun keys(vararg k: Int) { c.shell("input keyevent " + k.joinToString(" ")) }
                     keys(222); delay(450); keys(222); delay(1100)
                     if (relativeFrom == null) {
-                        // الزر الأحمر = «Set Default»: يصفّر التأخير ويعيد تحميل القناة (عجلة). الأزرار أثناء العجلة تضيع،
-                        // فننتظر انتهاءها قبل أي خطوة (وهذا أضمن من 125 ضغطة يسار).
-                        keys(183); delay(DEFAULT_SPINNER_MS)
-                        if (steps > 0) keys(*IntArray(steps) { 22 }) // خطوات 0.5 ث
+                        // الزر الأحمر = «Set Default»: يصفّر التأخير ويعيد تحميل القناة (عجلة)، والأزرار أثناءها تضيع.
+                        keys(183)
+                        if (steps == 0) delay(DEFAULT_SPINNER_MS) // تصفير فقط: ننتظر العجلة ثم موافق
+                        else {
+                            // الطريقة القديمة التي ثبتت جودتها: الأحمر ثم ضغطات يسار تغطي العجلة ثم خطوات يمين
+                            delay(900)
+                            keys(*IntArray(125) { 21 }); delay(500)
+                            keys(*IntArray(steps) { 22 }) // خطوات 0.5 ث
+                        }
                     } else if (relDeltaSteps > 0) keys(*IntArray(relDeltaSteps) { 22 })
                     else if (relDeltaSteps < 0) keys(*IntArray(-relDeltaSteps) { 21 })
                     delay(900 + (if (relativeFrom == null) steps else Math.abs(relDeltaSteps)) * 15L)
