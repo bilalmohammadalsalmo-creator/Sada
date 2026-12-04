@@ -33,7 +33,7 @@ class SyncBrain(var cfg: Config = Config()) {
         /** نترك آخر لحظات خارج القياس حتى يكتمل وصول الصوت. */
         val marginMs: Int = 600,
         /** فرق أصغر من هذا = متزامن. */
-        val toleranceMs: Int = 40,
+        val toleranceMs: Int = 80,
         val maxVideoShiftMs: Int = 60_000,
         val maxAudioShiftMs: Int = 30_000,
         /**

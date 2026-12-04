@@ -311,7 +311,7 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                     keys(222); delay(450); keys(222); delay(1100)
                     if (relativeFrom == null && totalMs == 0) {
                         // تصفير كامل (إيقاف صدى): الأحمر = «Set Default» ثلاث مرات، تفصل بينها مهلة لانتهاء عجلة القناة
-                        repeat(3) { keys(183); delay(2500) }
+                        repeat(3) { keys(183); delay(1800) }
                     } else {
                     keys(183); delay(900)
                     if (relativeFrom == null) {
@@ -321,9 +321,9 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                     else if (relDeltaSteps < 0) keys(*IntArray(-relDeltaSteps) { 21 })
                     delay(900 + (if (relativeFrom == null) steps else Math.abs(relDeltaSteps)) * 15L)
                     }
-                    keys(23); delay(900)   // موافق: تثبيت الفارق قبل الخروج
+                    keys(23); delay(500)   // موافق: تثبيت الفارق قبل الخروج
                     // القائمة تبقى ظاهرة بعد الموافق وتحتاج رجوعين إضافيين لتُغلق تمامًا
-                    repeat(3) { keys(4); delay(600) }
+                    repeat(3) { keys(4); delay(350) }
                 }
                 prefs.videoDelayMs = steps * 500
                 status = Status(Method.ADB, "تحكم عبر ADB المحلي (منفذ $port)")
