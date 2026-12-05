@@ -11,7 +11,7 @@ import android.view.View
 class StatusBadge(ctx: Context) : View(ctx) {
 
     companion object {
-        const val W_DP = 250
+        const val W_DP = 300
         const val H_DP = 84
         private const val BG = 0xCC0B1230.toInt()
         private const val GOLD = 0xFFFFB020.toInt()
@@ -25,9 +25,15 @@ class StatusBadge(ctx: Context) : View(ctx) {
     /** 1 = الصورة هي الأحدث تغيّرًا، 2 = الصوت. */
     var lastChanged = 0
 
-    fun update(name: String, video: String, audio: String, last: Int) {
-        if (name == this.name && video == videoSec && audio == audioSec && last == lastChanged) return
+    var clockSec = 0L
+    var done = false
+
+    fun update(name: String, video: String, audio: String, last: Int, sec: Long, done: Boolean) {
+        if (name == this.name && video == videoSec && audio == audioSec && last == lastChanged &&
+            sec == clockSec && done == this.done
+        ) return
         this.name = name; videoSec = video; audioSec = audio; lastChanged = last
+        clockSec = sec; this.done = done
         invalidate()
     }
 
@@ -55,5 +61,11 @@ class StatusBadge(ctx: Context) : View(ctx) {
         c.drawText("Video delay  $videoSec", 12 * d, 48 * d, p)
         p.color = if (lastChanged == 2) GOLD else DIM
         c.drawText("Audio delay  $audioSec", 12 * d, 71 * d, p)
+        // عدّاد ثواني المزامنة بجانب الصورة، وحالة التمام بجانب الصوت
+        p.textAlign = Paint.Align.RIGHT
+        p.typeface = Typeface.DEFAULT_BOLD
+        p.color = if (done) 0xFF5BD97B.toInt() else WHITE
+        c.drawText("$clockSec s", width - 12 * d, 48 * d, p)
+        if (done) c.drawText("✓ تمت المزامنة", width - 12 * d, 71 * d, p)
     }
 }

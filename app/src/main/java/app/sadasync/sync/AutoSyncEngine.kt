@@ -162,6 +162,55 @@ class AutoSyncEngine(
 
     private val marks = ArrayList<Pair<Long, String>>()
     private var marksStartNs = System.nanoTime()
+
+    /** وقت أول تزامن بعد بدء المزامنة الحالية (0 = لم تتم بعد). للملخص الصغير فقط. */
+    @Volatile
+    private var lockedAtNs = 0L
+
+    /** ثواني المزامنة الجارية (أو حتى لحظة تمامها) وهل تمّت. */
+    fun syncClock(): Pair<Long, Boolean> {
+        val lk = lockedAtNs
+        val end = if (lk > 0) lk else System.nanoTime()
+        return ((end - marksStartNs) / 1_000_000_000L) to (lk > 0)
+    }
+
+    /** مللي ثانية منذ تمام المزامنة، أو -1 إن لم تتم. */
+    fun msSinceLocked(): Long = if (lockedAtNs > 0) (System.nanoTime() - lockedAtNs) / 1_000_000L else -1L
+
+    /** القيمة المعروضة أثناء انتظار تطبيق تغيير يدوي لتأخير الصورة (-1 = لا شيء). */
+    @Volatile
+    var pendingVideoMs = -1
+        private set
+    @Volatile
+    private var lastVideoNudgeNs = 0L
+    private var videoWorker: Job? = null
+
+    /** يغيّر تأخير الصورة يدويًا بخطوات نصف ثانية (0–60 ث)؛ يُطبَّق بعد توقف الضغط ثانية ونصف. */
+    @Synchronized
+    fun nudgeVideoDelay(deltaMs: Int) {
+        val base = if (pendingVideoMs >= 0) pendingVideoMs else prefs.videoDelayMs
+        pendingVideoMs = (base + deltaMs).coerceIn(0, DelayPlan.MAX_VIDEO_MS)
+        lastVideoNudgeNs = System.nanoTime()
+        if (videoWorker?.isActive == true) return
+        videoWorker = scope.launch {
+            while (true) {
+                while (System.nanoTime() - lastVideoNudgeNs < 1_500_000_000L) delay(200)
+                val target = pendingVideoMs
+                val before = prefs.videoDelayMs
+                if (target < 0 || target == before) { pendingVideoMs = -1; break }
+                val r = control.setVideoDelay(target, relativeFrom = null)
+                if (r.ok) {
+                    videoTrusted = true
+                    val settle = abs(r.appliedMs - before) + SETTLE_MS
+                    synchronized(brain) { brain.onVideoShifted(System.nanoTime() + settle * 1_000_000L) }
+                    note("تأخير الصورة (يدوي) صار ${r.appliedMs / 1000.0} ث")
+                } else {
+                    note("تعذّر ضبط تأخير الصورة يدويًا: ${r.error}")
+                }
+                if (pendingVideoMs == target || !r.ok) { pendingVideoMs = -1; break }
+            }
+        }
+    }
     private var lastChecks = 0
 
     /** يسجل حدثًا في توقيت المزامنة؛ [restart] يبدأ العدّ من الصفر. */
@@ -170,6 +219,7 @@ class AutoSyncEngine(
         if (restart) {
             marks.clear()
             marksStartNs = now
+            lockedAtNs = 0L
         }
         // الحدث المتكرر يبقى بسطر واحد مع آخر وقت له
         if (marks.lastOrNull()?.second == text) marks.removeAt(marks.size - 1)
@@ -290,6 +340,7 @@ class AutoSyncEngine(
         if (locked && !wasLocked) {
             channelChoice = null
             mark("✓ تزامن")
+            if (lockedAtNs == 0L) lockedAtNs = System.nanoTime()
         }
         wasLocked = locked
         if (want && !measuring) {

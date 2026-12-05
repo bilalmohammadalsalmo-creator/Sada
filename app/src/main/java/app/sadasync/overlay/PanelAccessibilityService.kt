@@ -40,7 +40,12 @@ class PanelAccessibilityService : AccessibilityService() {
 
     private fun updateBadge() {
         val app = App.instance
-        val on = app.prefs.activated && app.autoSync.ui.value.enabled && panel == null
+        val eng = app.autoSync
+        val (sec, done) = eng.syncClock()
+        val since = eng.msSinceLocked()
+        // يظهر أثناء المزامنة، وثلاث ثوانٍ بعد تمامها ثم يختفي
+        val on = app.prefs.activated && eng.ui.value.enabled && panel == null &&
+            ((!done && sec < 240) || (done && since in 0..3000))
         if (!on) {
             badge?.let { try { wm.removeView(it) } catch (_: Exception) {} }
             badge = null
@@ -62,7 +67,7 @@ class PanelAccessibilityService : AccessibilityService() {
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT,
             ).apply {
-                gravity = Gravity.TOP or Gravity.LEFT
+                gravity = Gravity.TOP or Gravity.RIGHT
                 x = (24 * d).toInt()
                 y = (20 * d).toInt()
             }
@@ -73,6 +78,8 @@ class PanelAccessibilityService : AccessibilityService() {
             String.format(java.util.Locale.US, "%.1f s", v / 1000.0),
             String.format(java.util.Locale.US, "%.1f s", a / 1000.0),
             badgeLast,
+            sec,
+            done,
         )
     }
     private var lastTrigger = 0L
