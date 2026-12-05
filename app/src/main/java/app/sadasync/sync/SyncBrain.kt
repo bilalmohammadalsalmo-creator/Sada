@@ -33,7 +33,7 @@ class SyncBrain(var cfg: Config = Config()) {
         /** نترك آخر لحظات خارج القياس حتى يكتمل وصول الصوت. */
         val marginMs: Int = 600,
         /** فرق أصغر من هذا = متزامن. */
-        val toleranceMs: Int = 40,
+        val toleranceMs: Int = 5,
         val maxVideoShiftMs: Int = 60_000,
         val maxAudioShiftMs: Int = 30_000,
         /**
@@ -107,6 +107,11 @@ class SyncBrain(var cfg: Config = Config()) {
         info = Info(p, text, offset, min(1f, z / cfg.strongZ), z, range, peak, checks, chanSilent, extSilent)
     }
 
+    /** تسامح التزامن: صارم (5 م.ث) في أول ضبط، ثم أوسع حتى لا نطارد ضجيج القياس. */
+    private var settledOnce = false
+    private var fineCorrected = false
+    private fun tol() = if (settledOnce) 40 else if (fineCorrected) 30 else cfg.toleranceMs
+
     private fun clearCandidate() {
         candidate = null
         streak = 0
@@ -127,6 +132,8 @@ class SyncBrain(var cfg: Config = Config()) {
     fun reset(nowNs: Long) {
         chanValidFrom = nowNs
         extValidFrom = nowNs
+        settledOnce = false
+        fineCorrected = false
         lastCheckNs = null
         cooldownUntil = Long.MIN_VALUE / 4
         clearEvidence()
@@ -265,7 +272,7 @@ class SyncBrain(var cfg: Config = Config()) {
         // قياس واحد واضح يكفي إن كانت نتيجته "متزامن"، أو كان شديد الوضوح ونتيجته تعديل صوتنا فقط
         if (!confident && misses == 0 && cand != null) {
             val o = toOffset(cand)
-            confident = (abs(o) <= cfg.toleranceMs && z >= cfg.strongZ) || (o < -cfg.toleranceMs && o > -SINGLE_MAX_MS && z >= cfg.sureZ)
+            confident = (abs(o) <= tol() && z >= cfg.strongZ) || (o < -tol() && o > -SINGLE_MAX_MS && z >= cfg.sureZ)
         }
         if (!confident) {
             val text = if (cand != null) {
@@ -279,7 +286,9 @@ class SyncBrain(var cfg: Config = Config()) {
 
         val offset = toOffset(cand!!)
         clearCandidate()
-        if (abs(offset) <= cfg.toleranceMs) {
+        if (abs(offset) <= tol()) {
+            settledOnce = true
+            fineCorrected = false
             set(Phase.LOCKED, String.format(Locale.US, "متزامن ✓ (فرق %+d م.ث)", offset), offset, z, rangeSec, peak = peakMs)
             return emptyList()
         }
@@ -297,6 +306,7 @@ class SyncBrain(var cfg: Config = Config()) {
             return emptyList()
         }
         set(Phase.APPLYING, String.format(Locale.US, "يؤخّر صوتك %.2f ث…", ms / 1000.0), offset, z, rangeSec, peak = peakMs)
+        if (ms <= 80) fineCorrected = true
         return listOf(Action.DelayAudio(ms))
     }
 
