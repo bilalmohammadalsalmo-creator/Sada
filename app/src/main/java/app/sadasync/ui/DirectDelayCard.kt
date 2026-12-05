@@ -16,6 +16,30 @@ import androidx.compose.ui.unit.sp
 import app.sadasync.App
 import app.sadasync.control.ReceiverDelayReport
 
+/** اختبار قراءة نص شريط معلومات القناة من شاشة الريسيفر. */
+@Composable
+fun ScreenReadCard() {
+    val text by app.sadasync.overlay.PanelAccessibilityService.screenText.collectAsState()
+    SadaCard(Modifier.fillMaxWidth()) {
+        Text("قراءة نص شريط القناة (تجريبي)", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "اضغط الزر، ثم ارجع فورًا إلى القناة واضغط زر Info (أو بدّل القناة) ليظهر شريط المعلومات. " +
+                "يقرأ التطبيق ما يظهر على الشاشة لمدة 20 ثانية ثم يعرض النصوص هنا. إن لم يقرأ شيئًا، " +
+                "أوقف خدمة الوصول وأعد تشغيلها مرة واحدة ثم أعد الاختبار.",
+            color = Muted, fontSize = 17.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(text, fontSize = 16.sp, color = TextMain)
+        Spacer(Modifier.height(12.dp))
+        TvButton("ابدأ قراءة الشاشة (20 ثانية)") {
+            val s = app.sadasync.overlay.PanelAccessibilityService.instance
+            if (s != null) s.startScreenRead(20)
+            else app.sadasync.overlay.PanelAccessibilityService.screenText.value = "خدمة الوصول غير شغّالة، فعّلها من الإعدادات"
+        }
+    }
+}
+
 /** اختبار قراءة اسم البرنامج الحالي (مثل اسم المباراة) من الريسيفر. */
 @Composable
 fun EpgProbeCard() {

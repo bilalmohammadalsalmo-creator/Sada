@@ -693,6 +693,7 @@ private fun DiagnosticsTab() {
             Text("توقيت آخر مزامنة (صوّر هذا المربع)", style = MaterialTheme.typography.titleMedium)
             Text(eng.timing.ifEmpty { "لم تبدأ بعد" }, fontSize = 17.sp)
         }
+        ScreenReadCard()
         EpgProbeCard()
         DirectDelayCard()
         StudyCard()

@@ -9,6 +9,8 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import kotlinx.coroutines.flow.MutableStateFlow
 import app.sadasync.App
 import app.sadasync.util.AppLog
 
@@ -121,6 +123,7 @@ class PanelAccessibilityService : AccessibilityService() {
         App.instance.autoSync.control.direct.onResult = { msg -> handler.post { showHud(msg, true) } }
         handler.removeCallbacks(badgeTick)
         handler.post(badgeTick)
+        instance = this
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
@@ -128,6 +131,7 @@ class PanelAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         handler.removeCallbacks(badgeTick)
         badge?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         badge = null
@@ -369,7 +373,58 @@ class PanelAccessibilityService : AccessibilityService() {
         panel = null
     }
 
+    // ------------------------------------------------------------ اختبار قراءة نص الشاشة (اسم المباراة)
+
+    private fun collectText(n: AccessibilityNodeInfo?, out: MutableSet<String>, depth: Int = 0) {
+        if (n == null || depth > 40) return
+        n.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
+        n.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
+        for (i in 0 until n.childCount) collectText(n.getChild(i), out, depth + 1)
+    }
+
+    /** يقرأ نصوص كل النوافذ الظاهرة (عدا نوافذ صدى نفسه). */
+    private fun sampleScreen(found: MutableMap<String, MutableSet<String>>) {
+        val ws = windows ?: return
+        for (i in 0 until ws.size) {
+            val root = ws[i].root ?: continue
+            val pkg = root.packageName?.toString() ?: "؟"
+            if (pkg == packageName) continue
+            collectText(root, found.getOrPut(pkg) { LinkedHashSet() })
+        }
+    }
+
+    /** يأخذ عينة كل ثانية طوال [seconds] ثانية ويجمع النصوص الظاهرة، لأن شريط معلومات القناة يختفي بسرعة. */
+    fun startScreenRead(seconds: Int) {
+        val found = LinkedHashMap<String, MutableSet<String>>()
+        screenText.value = "ابدأ الآن: اضغط زر Info أو بدّل القناة ليظهر شريط المعلومات… (${seconds} ث)"
+        var left = seconds
+        val tick = object : Runnable {
+            override fun run() {
+                try { sampleScreen(found) } catch (e: Exception) { AppLog.d("screen read: $e") }
+                left--
+                if (left > 0) {
+                    screenText.value = "جارٍ القراءة… باقي $left ث (اضغط Info على الريموت)"
+                    handler.postDelayed(this, 1000)
+                } else {
+                    val sb = StringBuilder()
+                    for ((pkg, lines) in found) {
+                        sb.append(pkg).append(":\n")
+                        lines.take(25).forEach { sb.append("  • ").append(it.take(80)).append('\n') }
+                    }
+                    screenText.value = if (sb.isEmpty()) "لم أقرأ أي نص (الشاشة ما أعطت نصًا)" else sb.toString().take(2500)
+                }
+            }
+        }
+        handler.post(tick)
+    }
+
     companion object {
+        /** نتيجة قراءة نص الشاشة، يعرضها التشخيص. */
+        val screenText = MutableStateFlow("لم يُجرَّب بعد")
+
+        @Volatile
+        var instance: PanelAccessibilityService? = null
+
         private const val DOUBLE_PRESS_MS = 700L
         private const val IDLE_HIDE_MS = 20_000L
         private const val RESYNC_DELAY_MS = 2_500L
