@@ -167,6 +167,12 @@ class AutoSyncEngine(
     @Volatile
     private var lockedAtNs = 0L
 
+    /** عدّاد جديد للملخص (مزامنة جديدة): من الصفر وبلا «تمت». */
+    fun restartSyncClock() {
+        marksStartNs = System.nanoTime()
+        lockedAtNs = 0L
+    }
+
     /** ثواني المزامنة الجارية (أو حتى لحظة تمامها) وهل تمّت. */
     fun syncClock(): Pair<Long, Boolean> {
         val lk = lockedAtNs
@@ -482,6 +488,7 @@ class AutoSyncEngine(
     private fun onAudioDisturbed() {
         if (!running) return
         mark("تحميل أو انقطاع في الصوتية")
+        if (wasLocked) restartSyncClock() // مزامنة جديدة: العدّاد من الأول
         if (wasLocked && !afterChannelChange) repairUntilNs = System.nanoTime() + REPAIR_NS
         if (measuring && needCalib) restartCalibration()
         allowMeasuring()

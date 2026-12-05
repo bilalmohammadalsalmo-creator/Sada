@@ -11,7 +11,7 @@ import android.view.View
 class StatusBadge(ctx: Context) : View(ctx) {
 
     companion object {
-        const val W_DP = 300
+        const val W_DP = 340
         const val H_DP = 84
         private const val BG = 0xCC0B1230.toInt()
         private const val GOLD = 0xFFFFB020.toInt()
@@ -65,7 +65,10 @@ class StatusBadge(ctx: Context) : View(ctx) {
         p.textAlign = Paint.Align.RIGHT
         p.typeface = Typeface.DEFAULT_BOLD
         p.color = if (done) 0xFF5BD97B.toInt() else WHITE
-        c.drawText("$clockSec s", width - 12 * d, 48 * d, p)
-        if (done) c.drawText("✓ تمت المزامنة", width - 12 * d, 71 * d, p)
+        val num = "$clockSec"
+        c.drawText(num, width - 12 * d, 48 * d, p)
+        val nw = p.measureText(num)
+        p.color = if (done) 0xFF5BD97B.toInt() else GOLD
+        c.drawText(if (done) "تمت المزامنة ✓" else "جاري المزامنة", width - 12 * d - nw - 8 * d, 48 * d, p)
     }
 }

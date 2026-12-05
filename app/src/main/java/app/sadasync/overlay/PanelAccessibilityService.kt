@@ -31,6 +31,7 @@ class PanelAccessibilityService : AccessibilityService() {
     private var badgeVideo = -1
     private var badgeAudio = -1
     private var badgeLast = 0
+    private var badgePlaying = false
 
     /** يحدّث الملخص الصغير في الزاوية ويخفيه عند ظهور اللوحة أو عند إيقاف المزامنة. */
     private val badgeTick = object : Runnable {
@@ -46,7 +47,10 @@ class PanelAccessibilityService : AccessibilityService() {
         val (sec, done) = eng.syncClock()
         val since = eng.msSinceLocked()
         // يظهر أثناء المزامنة، وثلاث ثوانٍ بعد تمامها ثم يختفي
-        val on = app.prefs.activated && eng.ui.value.enabled && panel == null &&
+        val playing = app.player.ui.value.playing
+        if (playing && !badgePlaying) eng.restartSyncClock() // عند الضغط على «تشغيل» يبدأ العدّاد من الصفر
+        badgePlaying = playing
+        val on = app.prefs.activated && eng.ui.value.enabled && playing && panel == null &&
             ((!done && sec < 240) || (done && since in 0..3000))
         if (!on) {
             badge?.let { try { wm.removeView(it) } catch (_: Exception) {} }
