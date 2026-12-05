@@ -311,7 +311,7 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                     keys(222); delay(450); keys(222); delay(1100)
                     if (relativeFrom == null && totalMs == 0) {
                         // تصفير كامل (إيقاف صدى): الأحمر = «Set Default» ثلاث مرات، تفصل بينها مهلة لانتهاء عجلة القناة
-                        repeat(3) { keys(183); delay(2500) }
+                        repeat(3) { keys(183); delay(1800) }
                     } else {
                     keys(183); delay(900)
                     if (relativeFrom == null) {
@@ -321,9 +321,9 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                     else if (relDeltaSteps < 0) keys(*IntArray(-relDeltaSteps) { 21 })
                     delay(900 + (if (relativeFrom == null) steps else Math.abs(relDeltaSteps)) * 15L)
                     }
-                    keys(23); delay(900)   // موافق: تثبيت الفارق قبل الخروج
+                    keys(23); delay(500)   // موافق: تثبيت الفارق قبل الخروج
                     // القائمة تبقى ظاهرة بعد الموافق وتحتاج رجوعين إضافيين لتُغلق تمامًا
-                    repeat(3) { keys(4); delay(600) }
+                    repeat(3) { keys(4); delay(350) }
                 }
                 prefs.videoDelayMs = steps * 500
                 status = Status(Method.ADB, "تحكم عبر ADB المحلي (منفذ $port)")
@@ -542,6 +542,37 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
         } catch (e: Exception) {
             AppLog.d("adb shell failed: $e")
             null
+        }
+    }
+
+    /** نتيجة اختبار قراءة اسم البرنامج الحالي (EPG) من الريسيفر. */
+    val epgText = kotlinx.coroutines.flow.MutableStateFlow("لم يُجرَّب بعد")
+
+    /** يجرّب قراءة البرنامج الحالي من الريسيفر بعدة طرق (قراءة فقط، لا يغيّر شيئًا). */
+    fun startEpgProbe() {
+        epgText.value = "جارٍ الفحص…"
+        grantScope.launch {
+            val sb = StringBuilder()
+            fun cut(s: String?, n: Int = 700) = (s ?: "تعذّر الاتصال بالريسيفر").trim().take(n).ifEmpty { "(فارغ)" }
+            val now = System.currentTimeMillis()
+            val prog = adbShellOnce(
+                "content query --uri content://android.media.tv/program " +
+                    "--projection title:start_time_utc_millis:end_time_utc_millis 2>&1 | head -n 300", 12_000,
+            )
+            val rx = Regex("title=(.*?), start_time_utc_millis=(\\d+), end_time_utc_millis=(\\d+)")
+            val current = prog?.lineSequence()?.mapNotNull { rx.find(it) }
+                ?.filter { it.groupValues[2].toLong() <= now && now <= it.groupValues[3].toLong() }
+                ?.map { it.groupValues[1] }?.toList().orEmpty()
+            sb.append("١) قاعدة برامج أندرويد TV: ")
+            if (current.isNotEmpty()) sb.append("برامج جارية الآن: ").append(current.take(6).joinToString(" | "))
+            else sb.append(cut(prog, 250))
+            sb.append("\n٢) قنوات: ").append(cut(adbShellOnce(
+                "content query --uri content://android.media.tv/channel --projection display_name:display_number 2>&1 | head -n 8", 8_000), 300))
+            sb.append("\n٣) tv_input: ").append(cut(adbShellOnce(
+                "dumpsys tv_input 2>&1 | grep -i 'program\\|epg\\|title' | head -n 8", 8_000), 400))
+            sb.append("\n٤) حزم ذات صلة: ").append(cut(adbShellOnce(
+                "pm list packages 2>&1 | grep -i 'epg\\|tvprovider\\|dvb\\|tms\\|tvinput' | head -n 12", 8_000), 400))
+            epgText.value = sb.toString()
         }
     }
 

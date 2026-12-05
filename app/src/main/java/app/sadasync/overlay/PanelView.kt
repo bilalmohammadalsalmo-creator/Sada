@@ -97,6 +97,7 @@ class PanelView(ctx: Context) : View(ctx) {
                 onLeft = { p.nudgeDelay(-500) }, onRight = { p.nudgeDelay(500) },
                 onCenter = { p.setDelay(0); false },
             ),
+            Row("تأخير الصورة", { String.format(Locale.US, "%.1f ث", app.prefs.videoDelayMs / 1000.0) }),
             Row(
                 "ضبط دقيق", { arrows(fmtDelay(p.ui.value.delayMs)) },
                 onLeft = { p.nudgeDelay(-100) }, onRight = { p.nudgeDelay(100) },

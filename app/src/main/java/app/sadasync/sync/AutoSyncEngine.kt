@@ -583,7 +583,13 @@ class AutoSyncEngine(
                     applyAudioDelta(-have, "الصوتية عادت متأخرة: صوتك صار بلا تأخير")
                 } else if (absoluteVideo()) {
                     repairUntilNs = 0L // تأخير صوتنا لا يكفي: لا بد من الصورة
-                    val step = DelayPlan.late(a.rawOffsetMs, a.ms, have, prefs.videoDelayMs, true)
+                    var step = DelayPlan.late(a.rawOffsetMs, a.ms, have, prefs.videoDelayMs, true)
+                    // تطابق الصورة والصوت معًا: نحسب تأخير صوتنا المتوقع مع تغيير الصورة (فقط حين يكون تأخير الصورة صفرًا،
+                    // فالرقم موثوق) ليأتي التعليق صحيحًا من أول مرة، والقياس التالي يصحّح الباقي
+                    if (step is DelayPlan.Step.Video && prefs.videoDelayMs == 0) {
+                        val predicted = step.videoMs + have - a.rawOffsetMs
+                        if (predicted in 0..1200) step = DelayPlan.Step.Video(step.videoMs, predicted)
+                    }
                     if (step is DelayPlan.Step.Video) applyVideo(step)
                     else synchronized(brain) {
                         brain.onApplyFailed(System.nanoTime(), "الفرق أكبر من حد تأخير الصورة في الريسيفر")
@@ -614,7 +620,22 @@ class AutoSyncEngine(
         extendMeasuring()
         // الريسيفر يجمّد الصورة وصوتها حتى يملأ التأخير الجديد، فلا نقيس قبل ذلك
         val settleMs = abs(r.appliedMs - before) + SETTLE_MS
-        synchronized(brain) { brain.onVideoShifted(System.nanoTime() + settleMs * 1_000_000L) }
+        val t0 = System.nanoTime()
+        synchronized(brain) { brain.onVideoShifted(t0 + settleMs * 1_000_000L) }
+        // بدل الانتظار الثابت: نراقب صوت القناة. إن سكت ثم عاد (انتهى التجميد) أو لم يسكت أصلًا نبدأ القياس فورًا
+        var sawQuiet = false
+        while (System.nanoTime() - t0 < settleMs * 1_000_000L) {
+            delay(150)
+            val n = System.nanoTime()
+            val loud = chanEnv.slice(n - 1_000_000_000L, 50).count { it >= 8f } / 50f
+            if (loud < 0.3f) sawQuiet = true
+            val waited = n - t0
+            if (loud >= 0.9f && (sawQuiet || waited > 1_500_000_000L)) {
+                synchronized(brain) { brain.onVideoShifted(n + 500_000_000L) }
+                mark("عاد صوت القناة: بدء القياس")
+                break
+            }
+        }
         note("تأخير الصورة صار ${r.appliedMs / 1000.0} ث (قائمة الريسيفر)")
     }
 

@@ -16,6 +16,25 @@ import androidx.compose.ui.unit.sp
 import app.sadasync.App
 import app.sadasync.control.ReceiverDelayReport
 
+/** اختبار قراءة اسم البرنامج الحالي (مثل اسم المباراة) من الريسيفر. */
+@Composable
+fun EpgProbeCard() {
+    val c = App.instance.autoSync.control
+    val text by c.epgText.collectAsState()
+    SadaCard(Modifier.fillMaxWidth()) {
+        Text("اسم المباراة الجارية (تجريبي)", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "افتح قناة عليها مباراة، ثم اضغط الزر وانتظر نحو 10 ثوانٍ وصوّر النتيجة. الاختبار قراءة فقط ولا يغيّر شيئًا.",
+            color = Muted, fontSize = 17.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(text, fontSize = 17.sp, color = TextMain)
+        Spacer(Modifier.height(12.dp))
+        TvButton("اختبار قراءة اسم المباراة") { c.startEpgProbe() }
+    }
+}
+
 /** اختبار تأخير الصورة المباشر (بدون القائمة) وقراءة إشعار الريسيفر. */
 @Composable
 fun DirectDelayCard() {

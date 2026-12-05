@@ -25,6 +25,56 @@ class PanelAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var wm: WindowManager
     private var panel: PanelView? = null
+    private var badge: StatusBadge? = null
+    private var badgeVideo = -1
+    private var badgeAudio = -1
+    private var badgeLast = 0
+
+    /** يحدّث الملخص الصغير في الزاوية ويخفيه عند ظهور اللوحة أو عند إيقاف المزامنة. */
+    private val badgeTick = object : Runnable {
+        override fun run() {
+            try { updateBadge() } catch (e: Exception) { AppLog.d("badge: $e") }
+            handler.postDelayed(this, 500)
+        }
+    }
+
+    private fun updateBadge() {
+        val app = App.instance
+        val on = app.prefs.activated && app.autoSync.ui.value.enabled && panel == null
+        if (!on) {
+            badge?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+            badge = null
+            return
+        }
+        val v = app.prefs.videoDelayMs
+        val a = app.player.ui.value.delayMs
+        if (badgeVideo >= 0 && v != badgeVideo) badgeLast = 1
+        else if (badgeAudio != Int.MIN_VALUE && badgeAudio != -1 && a != badgeAudio) badgeLast = 2
+        badgeVideo = v
+        badgeAudio = a
+        val b = badge ?: StatusBadge(this).also {
+            val d = resources.displayMetrics.density
+            val lp = WindowManager.LayoutParams(
+                (StatusBadge.W_DP * d).toInt(), (StatusBadge.H_DP * d).toInt(),
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = Gravity.TOP or Gravity.LEFT
+                x = (24 * d).toInt()
+                y = (20 * d).toInt()
+            }
+            try { wm.addView(it, lp); badge = it } catch (e: Exception) { AppLog.d("badge addView failed: $e"); return }
+        }
+        b.update(
+            app.player.ui.value.source?.name ?: "—",
+            String.format(java.util.Locale.US, "%.1f s", v / 1000.0),
+            String.format(java.util.Locale.US, "%.1f s", a / 1000.0),
+            badgeLast,
+        )
+    }
     private var lastTrigger = 0L
     private var lastInteraction = 0L
     private var swallowUp = -1
@@ -62,6 +112,8 @@ class PanelAccessibilityService : AccessibilityService() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         AppLog.d("accessibility service connected")
         App.instance.autoSync.control.direct.onResult = { msg -> handler.post { showHud(msg, true) } }
+        handler.removeCallbacks(badgeTick)
+        handler.post(badgeTick)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
@@ -69,6 +121,9 @@ class PanelAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        handler.removeCallbacks(badgeTick)
+        badge?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        badge = null
         removeHud()
         hidePanel()
         super.onDestroy()
