@@ -292,6 +292,37 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
      * غير null: نضيف أو ننقص الفرق عن [relativeFrom] فقط بدون تصفير، لأن التصفير قد لا يمرّ (الريسيفر يعيد
      * بدء التأخير ويتجاهل الأزرار أثناء ذلك)، وعندها كانت الخطوات تُضاف فوق القيمة الباقية.
      */
+    /**
+     * تعديل نسبي حقيقي لتأخير الصورة: يفتح القائمة ويضغط يمين/يسار بعدد الخطوات (نصف ثانية لكل خطوة)
+     * ثم موافق، بدون «Set Default» وبدون أي تصفير. يُستعمل للسهمين في اللوحة العائمة.
+     */
+    suspend fun nudgeVideoDelaySteps(deltaSteps: Int): VideoDelayResult = vdLock.withLock {
+        withContext(Dispatchers.IO) {
+            val port = prefs.adbPortFound
+            if (port <= 0) return@withContext VideoDelayResult(false, 0, "نفّذ «طلب وصول الريسيفر» أولًا")
+            if (deltaSteps == 0) return@withContext VideoDelayResult(true, prefs.videoDelayMs)
+            try {
+                injectingUntilNs = System.nanoTime() + 60_000_000_000L
+                adb.connect(host = prefs.adbHost, port = port, authWaitMs = 8_000).use { c ->
+                    c.setTimeout(30_000)
+                    fun keys(vararg k: Int) { c.shell("input keyevent " + k.joinToString(" ")) }
+                    keys(222); delay(450); keys(222); delay(1100)
+                    if (deltaSteps > 0) keys(*IntArray(deltaSteps) { 22 }) else keys(*IntArray(-deltaSteps) { 21 })
+                    delay(400 + Math.abs(deltaSteps) * 15L)
+                    keys(23); delay(500)
+                    repeat(3) { keys(4); delay(350) }
+                }
+                val now = (prefs.videoDelayMs + deltaSteps * 500).coerceIn(0, 60_000)
+                prefs.videoDelayMs = now
+                VideoDelayResult(true, now)
+            } catch (e: Exception) {
+                VideoDelayResult(false, 0, e.message ?: e.javaClass.simpleName)
+            } finally {
+                injectingUntilNs = System.nanoTime() + 700_000_000L
+            }
+        }
+    }
+
     suspend fun setVideoDelay(totalMs: Int, relativeFrom: Int? = null): VideoDelayResult = vdLock.withLock {
         withContext(Dispatchers.IO) {
             // الطريق المباشر إن نجح اختباره على هذا الجهاز؛ وإلا (أو إن فشل) نرجع للقائمة

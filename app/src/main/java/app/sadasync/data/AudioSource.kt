@@ -8,6 +8,8 @@ data class AudioSource(
     val name: String,
     val url: String,
     val official: Boolean = false,
+    /** صوتية مدمجة بالتطبيق نفسه (من ملف assets)، تبقى بعد حذف التطبيق وإعادة تثبيته. */
+    val bundled: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)

@@ -1,0 +1,682 @@
+[
+ {
+  "name": "FoX FM Live 1",
+  "url": "http://foxfm.xyz:8080/live1"
+ },
+ {
+  "name": "FoX FM Live 2",
+  "url": "http://foxfm.xyz:8080/live2"
+ },
+ {
+  "name": "FoX FM Live 3",
+  "url": "http://foxfm.xyz:8080/live3"
+ },
+ {
+  "name": "FoX FM Live 4",
+  "url": "http://foxfm.xyz:8080/live4"
+ },
+ {
+  "name": "FoX FM 1",
+  "url": "http://foxfm.xyz/1"
+ },
+ {
+  "name": "FoX FM 2",
+  "url": "http://foxfm.xyz/2"
+ },
+ {
+  "name": "FoX FM 3",
+  "url": "http://foxfm.xyz/3"
+ },
+ {
+  "name": "FoX FM 4",
+  "url": "http://foxfm.xyz/4"
+ },
+ {
+  "name": "FoX FM 5",
+  "url": "http://foxfm.xyz/5"
+ },
+ {
+  "name": "FoX FM 6",
+  "url": "http://foxfm.xyz/6"
+ },
+ {
+  "name": "FoX FM 7",
+  "url": "http://foxfm.xyz/7"
+ },
+ {
+  "name": "FoX FM 8",
+  "url": "http://foxfm.xyz/8"
+ },
+ {
+  "name": "FoX FM 9",
+  "url": "http://foxfm.xyz/9"
+ },
+ {
+  "name": "FoX FM Xtra 1",
+  "url": "http://foxfm.xyz:8080/xtra1"
+ },
+ {
+  "name": "FoX FM Xtra 2",
+  "url": "http://foxfm.xyz:8080/xtra2"
+ },
+ {
+  "name": "FoX FM Xtra 3",
+  "url": "http://foxfm.xyz:8080/xtra3"
+ },
+ {
+  "name": "FoX FM EN 1",
+  "url": "http://foxfm.xyz:8080/en1"
+ },
+ {
+  "name": "FoX FM EN 2",
+  "url": "http://foxfm.xyz:8080/en2"
+ },
+ {
+  "name": "FoX FM FR 1",
+  "url": "http://foxfm.xyz:8080/fr1"
+ },
+ {
+  "name": "FoX FM FR 2",
+  "url": "http://foxfm.xyz:8080/fr2"
+ },
+ {
+  "name": "FoX FM StarzPlay 1",
+  "url": "http://foxfm.xyz:8080/starzplay1"
+ },
+ {
+  "name": "FoX FM StarzPlay 2",
+  "url": "http://foxfm.xyz:8080/starzplay2"
+ },
+ {
+  "name": "FoX FM Shasha 1",
+  "url": "http://foxfm.xyz:8080/shasha1"
+ },
+ {
+  "name": "FoX FM Shasha 2",
+  "url": "http://foxfm.xyz:8080/shasha2"
+ },
+ {
+  "name": "FoX FM Thmanyah 1",
+  "url": "http://foxfm.xyz:8080/thmanyah1"
+ },
+ {
+  "name": "FoX FM Thmanyah 2",
+  "url": "http://foxfm.xyz:8080/thmanyah2"
+ },
+ {
+  "name": "FoX FM Thmanyah 3",
+  "url": "http://foxfm.xyz:8080/thmanyah3"
+ },
+ {
+  "name": "FoX FM Shahid 1",
+  "url": "http://foxfm.xyz:8080/shahid1"
+ },
+ {
+  "name": "FoX FM Shahid 2",
+  "url": "http://foxfm.xyz:8080/shahid2"
+ },
+ {
+  "name": "FoX FM Alkass 5",
+  "url": "http://foxfm.xyz:8080/alkass5"
+ },
+ {
+  "name": "FoX FM Alkass 6",
+  "url": "http://foxfm.xyz:8080/alkass6"
+ },
+ {
+  "name": "FoX FM Alkass 7",
+  "url": "http://foxfm.xyz:8080/alkass7"
+ },
+ {
+  "name": "FoX FM Alkass 8",
+  "url": "http://foxfm.xyz:8080/alkass8"
+ },
+ {
+  "name": "قرآن - علي جابر",
+  "url": "https://backup.qurango.net/radio/ali_jaber"
+ },
+ {
+  "name": "قرآن - عبدالباسط عبدالصمد",
+  "url": "https://qurango.net/radio/abdulbasit_abdulsamad_mojawwad"
+ },
+ {
+  "name": "قرآن - محمد صديق المنشاوي",
+  "url": "https://qurango.net/radio/mohammed_siddiq_alminshawi"
+ },
+ {
+  "name": "قرآن - محمود خليل الحصري",
+  "url": "https://qurango.net/radio/mahmoud_khalil_alhussary"
+ },
+ {
+  "name": "قرآن - محمود علي البنا",
+  "url": "https://qurango.net/radio/mahmoud_ali__albanna"
+ },
+ {
+  "name": "قرآن - مصطفى إسماعيل",
+  "url": "https://qurango.net/radio/mustafa_ismail"
+ },
+ {
+  "name": "قرآن - محمد الطبلاوي",
+  "url": "https://qurango.net/radio/mohammad_altablaway"
+ },
+ {
+  "name": "قرآن - عبدالرحمن السديس",
+  "url": "https://qurango.net/radio/abdulrahman_alsudaes"
+ },
+ {
+  "name": "قرآن - سعود الشريم",
+  "url": "https://qurango.net/radio/saud_alshuraim"
+ },
+ {
+  "name": "قرآن - ماهر المعيقلي",
+  "url": "https://qurango.net/radio/maher"
+ },
+ {
+  "name": "قرآن - مشاري العفاسي",
+  "url": "https://qurango.net/radio/mishary_alafasi"
+ },
+ {
+  "name": "قرآن - ياسر الدوسري",
+  "url": "https://qurango.net/radio/yasser_aldosari"
+ },
+ {
+  "name": "قرآن - سعد الغامدي",
+  "url": "https://backup.qurango.net/radio/saad_alghamdi"
+ },
+ {
+  "name": "قرآن - أحمد العجمي",
+  "url": "https://qurango.net/radio/ahmad_alajmy"
+ },
+ {
+  "name": "قرآن - إدريس أبكر",
+  "url": "https://qurango.net/radio/idrees_abkr"
+ },
+ {
+  "name": "قرآن - خالد الجليل",
+  "url": "https://qurango.net/radio/khalid_aljileel"
+ },
+ {
+  "name": "قرآن - ناصر القطامي",
+  "url": "https://qurango.net/radio/nasser_alqatami"
+ },
+ {
+  "name": "قرآن - فارس عباد",
+  "url": "https://qurango.net/radio/fares_abbad"
+ },
+ {
+  "name": "قرآن - علي بن عبدالرحمن الحذيفي",
+  "url": "https://qurango.net/radio/ali_alhuthaifi"
+ },
+ {
+  "name": "قرآن - محمد أيوب",
+  "url": "https://backup.qurango.net/radio/mohammed_ayyub"
+ },
+ {
+  "name": "قرآن - محمد جبريل",
+  "url": "https://backup.qurango.net/radio/mohammed_jibreel"
+ },
+ {
+  "name": "قرآن - عبدالله بصفر",
+  "url": "https://qurango.net/radio/abdullah_basfer"
+ },
+ {
+  "name": "قرآن - عبدالله عواد الجهني",
+  "url": "https://qurango.net/radio/abdullah_aljohany"
+ },
+ {
+  "name": "قرآن - عبدالمحسن القاسم",
+  "url": "https://backup.qurango.net/radio/abdulmohsen_alqasim"
+ },
+ {
+  "name": "قرآن - صلاح البدير",
+  "url": "https://backup.qurango.net/radio/salah_albudair"
+ },
+ {
+  "name": "قرآن - شيخ أبو بكر الشاطري",
+  "url": "https://qurango.net/radio/shaik_abu_bakr_al_shatri"
+ },
+ {
+  "name": "قرآن - هاني الرفاعي",
+  "url": "https://qurango.net/radio/hani_arrifai"
+ },
+ {
+  "name": "قرآن - توفيق الصايغ",
+  "url": "https://qurango.net/radio/tawfeeq_assayegh"
+ },
+ {
+  "name": "قرآن - خالد القحطاني",
+  "url": "https://qurango.net/radio/khaled_alqahtani"
+ },
+ {
+  "name": "قرآن - خليفة الطنيجي",
+  "url": "https://backup.qurango.net/radio/khalifa_altunaiji"
+ },
+ {
+  "name": "قرآن - إبراهيم الأخضر",
+  "url": "https://qurango.net/radio/ibrahim_alakdar"
+ },
+ {
+  "name": "قرآن - العيون الكوشي",
+  "url": "https://backup.qurango.net/radio/aloyoon_alkoshi"
+ },
+ {
+  "name": "قرآن - عمر القزابري",
+  "url": "https://qurango.net/radio/omar_alqazabri"
+ },
+ {
+  "name": "قرآن - الزين محمد أحمد",
+  "url": "https://qurango.net/radio/alzain_mohammad_ahmad"
+ },
+ {
+  "name": "قرآن - هزاع البلوشي",
+  "url": "https://backup.qurango.net/radio/hazza"
+ },
+ {
+  "name": "قرآن - عبدالعزيز سحيم",
+  "url": "https://backup.qurango.net/radio/a_sheim"
+ },
+ {
+  "name": "قرآن - بندر بليلة",
+  "url": "https://backup.qurango.net/radio/bandar_balilah"
+ },
+ {
+  "name": "قرآن - عبدالله البعيجان",
+  "url": "https://backup.qurango.net/radio/buajan"
+ },
+ {
+  "name": "قرآن - أحمد طالب بن حميد",
+  "url": "https://backup.qurango.net/radio/a_binhameed"
+ },
+ {
+  "name": "قرآن - بدر التركي",
+  "url": "https://backup.qurango.net/radio/bader"
+ },
+ {
+  "name": "قرآن - محمد أبو سنينة",
+  "url": "https://backup.qurango.net/radio/sneineh"
+ },
+ {
+  "name": "قرآن - عبدالرحمن الشحات",
+  "url": "https://qurango.net/radio/a_alshahhat"
+ },
+ {
+  "name": "قرآن - عبدالله الموسى",
+  "url": "https://backup.qurango.net/radio/abdullah_almousa"
+ },
+ {
+  "name": "قرآن - عبدالله الخلف",
+  "url": "https://backup.qurango.net/radio/abdullah_alkhalaf"
+ },
+ {
+  "name": "قرآن - عادل الكلباني",
+  "url": "https://backup.qurango.net/radio/adel_alkhalbany"
+ },
+ {
+  "name": "قرآن - حاتم فريد الواعر",
+  "url": "https://backup.qurango.net/radio/hatem_fareed_alwaer"
+ },
+ {
+  "name": "قرآن - أحمد الحواشي",
+  "url": "https://backup.qurango.net/radio/ahmad_alhawashi"
+ },
+ {
+  "name": "قرآن - أحمد نعينع",
+  "url": "https://backup.qurango.net/radio/ahmad_nauina"
+ },
+ {
+  "name": "قرآن - صلاح الهاشم",
+  "url": "https://backup.qurango.net/radio/salah_alhashim"
+ },
+ {
+  "name": "قرآن - صلاح بو خاطر",
+  "url": "https://backup.qurango.net/radio/slaah_bukhatir"
+ },
+ {
+  "name": "قرآن - عادل ريان",
+  "url": "https://qurango.net/radio/adel_ryyan"
+ },
+ {
+  "name": "قرآن - عبدالبارئ الثبيتي",
+  "url": "https://backup.qurango.net/radio/abdelbari_altoubayti"
+ },
+ {
+  "name": "قرآن - عبدالعزيز الأحمد",
+  "url": "https://qurango.net/radio/abdul_aziz_alahmad"
+ },
+ {
+  "name": "قرآن - عبدالله المطرود",
+  "url": "https://qurango.net/radio/abdullah_almattrod"
+ },
+ {
+  "name": "قرآن - عبدالله خياط",
+  "url": "https://qurango.net/radio/abdullah_khayyat"
+ },
+ {
+  "name": "قرآن - عبدالمحسن العبيكان",
+  "url": "https://qurango.net/radio/abdulmohsin_alobaikan"
+ },
+ {
+  "name": "قرآن - عبدالودود حنيف",
+  "url": "https://qurango.net/radio/abdulwadood_haneef"
+ },
+ {
+  "name": "قرآن - نبيل الرفاعي",
+  "url": "https://backup.qurango.net/radio/nabil_al_rifay"
+ },
+ {
+  "name": "قرآن - نعمة الحسان",
+  "url": "https://qurango.net/radio/neamah_alhassan"
+ },
+ {
+  "name": "قرآن - ياسر القرشي",
+  "url": "https://qurango.net/radio/yasser_alqurashi"
+ },
+ {
+  "name": "قرآن - ياسر المزروعي",
+  "url": "https://qurango.net/radio/yasser_almazroyee"
+ },
+ {
+  "name": "قرآن - يحيى حوا",
+  "url": "https://qurango.net/radio/yahya_hawwa"
+ },
+ {
+  "name": "قرآن - يوسف الشويعي",
+  "url": "https://backup.qurango.net/radio/yousef_alshoaey"
+ },
+ {
+  "name": "قرآن - محمد اللحيدان",
+  "url": "https://qurango.net/radio/mohammed_allohaidan"
+ },
+ {
+  "name": "قرآن - محمد عبدالكريم",
+  "url": "https://qurango.net/radio/mohammad_abdullkarem"
+ },
+ {
+  "name": "قرآن - مصطفى اللاهوني",
+  "url": "https://qurango.net/radio/mustafa_allahoni"
+ },
+ {
+  "name": "قرآن - مصطفى رعد العزاوي",
+  "url": "https://qurango.net/radio/mustafa_raad_alazawy"
+ },
+ {
+  "name": "قرآن - ماهر شخاشيرو",
+  "url": "https://qurango.net/radio/maher_shakhashero"
+ },
+ {
+  "name": "قرآن - محمود الشيمي",
+  "url": "https://qurango.net/radio/mahmood_alsheimy"
+ },
+ {
+  "name": "قرآن - خالد المهنا",
+  "url": "https://backup.qurango.net/radio/khalid_almohana"
+ },
+ {
+  "name": "قرآن - موسى بلال",
+  "url": "https://backup.qurango.net/radio/mousa_bilal"
+ },
+ {
+  "name": "قرآن - ابراهيم الدوسري",
+  "url": "https://backup.qurango.net/radio/ibrahim_aldosari"
+ },
+ {
+  "name": "قرآن - يوسف بن نوح أحمد",
+  "url": "https://backup.qurango.net/radio/yousef_bin_noah_ahmad"
+ },
+ {
+  "name": "قرآن - محمد رشاد الشريف",
+  "url": "https://qurango.net/radio/mohammad_rashad_alshareef"
+ },
+ {
+  "name": "قرآن - أحمد خضر الطرابلسي",
+  "url": "https://backup.qurango.net/radio/ahmad_khader_altarabulsi"
+ },
+ {
+  "name": "قرآن - عبدالله الكندري",
+  "url": "https://qurango.net/radio/abdullah_alkandari"
+ },
+ {
+  "name": "قرآن - أحمد عامر",
+  "url": "https://qurango.net/radio/ahmed_amer"
+ },
+ {
+  "name": "قرآن - الدوكالي محمد العالم",
+  "url": "https://backup.qurango.net/radio/addokali_mohammad_alalim"
+ },
+ {
+  "name": "قرآن - الفاتح محمد الزبير",
+  "url": "https://qurango.net/radio/alfateh_alzubair"
+ },
+ {
+  "name": "قرآن - عبدالرحمن الماجد",
+  "url": "https://qurango.net/radio/abdulrahman_almajed"
+ },
+ {
+  "name": "قرآن - ناصر الماجد",
+  "url": "https://qurango.net/radio/nasser_almajed"
+ },
+ {
+  "name": "قرآن - هيثم الجدعاني",
+  "url": "https://backup.qurango.net/radio/hitham_aljadani"
+ },
+ {
+  "name": "قرآن - أحمد خليل شاهين",
+  "url": "https://backup.qurango.net/radio/ahmad_shaheen"
+ },
+ {
+  "name": "قرآن - ماجد الزامل",
+  "url": "https://qurango.net/radio/majed_alzamel"
+ },
+ {
+  "name": "قرآن - ناصر العصفور",
+  "url": "https://backup.qurango.net/radio/nasser_alosfor"
+ },
+ {
+  "name": "قرآن - أحمد ديبان",
+  "url": "https://qurango.net/radio/ahmad_deban"
+ },
+ {
+  "name": "قرآن - محمد الأمين قنيوة",
+  "url": "https://qurango.net/radio/qeniwa"
+ },
+ {
+  "name": "قرآن - صالح الهبدان",
+  "url": "https://qurango.net/radio/saleh_alhabdan"
+ },
+ {
+  "name": "قرآن - أحمد صابر",
+  "url": "https://qurango.net/radio/ahmad_saber"
+ },
+ {
+  "name": "قرآن - أكرم العلاقمي",
+  "url": "https://backup.qurango.net/radio/akram_alalaqmi"
+ },
+ {
+  "name": "قرآن - القارئ ياسين",
+  "url": "https://backup.qurango.net/radio/alqaria_yassen"
+ },
+ {
+  "name": "قرآن - جمال شاكر عبدالله",
+  "url": "https://backup.qurango.net/radio/jamal_shaker_abdullah"
+ },
+ {
+  "name": "قرآن - خالد عبدالكافي",
+  "url": "https://backup.qurango.net/radio/khalid_abdulkafi"
+ },
+ {
+  "name": "قرآن - سهل ياسين",
+  "url": "https://backup.qurango.net/radio/sahl_yassin"
+ },
+ {
+  "name": "قرآن - زكي داغستاني",
+  "url": "https://qurango.net/radio/zaki_daghistani"
+ },
+ {
+  "name": "قرآن - سيد رمضان",
+  "url": "https://backup.qurango.net/radio/sayeed_ramadan"
+ },
+ {
+  "name": "قرآن - شيرزاد عبدالرحمن طاهر",
+  "url": "https://backup.qurango.net/radio/shirazad_taher"
+ },
+ {
+  "name": "قرآن - صابر عبدالحكم",
+  "url": "https://backup.qurango.net/radio/saber_abdulhakm"
+ },
+ {
+  "name": "قرآن - عبدالبارئ محمد",
+  "url": "https://qurango.net/radio/abdulbari_mohammad"
+ },
+ {
+  "name": "Anis Max 1",
+  "url": "http://radio.anisfm.vip/live/mx/1?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Max 2",
+  "url": "http://radio.anisfm.vip/live/mx/2?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Max 3",
+  "url": "http://radio.anisfm.vip/live/mx/3?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Max 4",
+  "url": "http://radio.anisfm.vip/live/mx/4?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Max 5",
+  "url": "http://radio.anisfm.vip/live/mx/5?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Max 6",
+  "url": "http://radio.anisfm.vip/live/mx/6?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Sport 1",
+  "url": "http://radio.anisfm.vip/live/pn/1?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Sport 2",
+  "url": "http://radio.anisfm.vip/live/pn/2?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Sport 3",
+  "url": "http://radio.anisfm.vip/live/pn/3?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Sport 4",
+  "url": "http://radio.anisfm.vip/live/pn/4?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Sport 5",
+  "url": "http://radio.anisfm.vip/live/pn/5?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Sport 6",
+  "url": "http://radio.anisfm.vip/live/pn/6?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Sport 7",
+  "url": "http://radio.anisfm.vip/live/pn/7?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Sport 8",
+  "url": "http://radio.anisfm.vip/live/pn/8?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Sport 9",
+  "url": "http://radio.anisfm.vip/live/pn/9?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Italy 1",
+  "url": "http://radio.anisfm.vip/live/it/1?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Italy 2",
+  "url": "http://radio.anisfm.vip/live/it/2?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis DE 1",
+  "url": "http://radio.anisfm.vip/live/gr/1?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis DE 2",
+  "url": "http://radio.anisfm.vip/live/gr/2?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Thm8h 1",
+  "url": "http://radio.anisfm.vip/live/sa/1?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Thm8h 2",
+  "url": "http://radio.anisfm.vip/live/sa/2?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Thm8h 3",
+  "url": "http://radio.anisfm.vip/live/sa/3?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Shasha",
+  "url": "http://radio.anisfm.vip/live/sha/1?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Shahid",
+  "url": "http://radio.anisfm.vip/live/sha/2?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis EN 1",
+  "url": "http://radio.anisfm.vip/live/pn/1EN?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis EN 2",
+  "url": "http://radio.anisfm.vip/live/pn/2EN?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis FR 1",
+  "url": "http://radio.anisfm.vip/live/pn/1FR?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis FR 2",
+  "url": "http://radio.anisfm.vip/live/pn/2FR?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Xtra 1",
+  "url": "http://radio.anisfm.vip/live/sha/XR1?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Xtra 2",
+  "url": "http://radio.anisfm.vip/live/sha/XR2?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Al Kass 1",
+  "url": "http://radio.anisfm.vip/live/sha/K1?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Al Kass 2",
+  "url": "http://radio.anisfm.vip/live/sha/K2?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Max 1 Low",
+  "url": "http://radio.anisfm.vip/live/mx/1L?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Max 2 Low",
+  "url": "http://radio.anisfm.vip/live/mx/2L?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Max 3 Low",
+  "url": "http://radio.anisfm.vip/live/mx/3L?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Max 4 Low",
+  "url": "http://radio.anisfm.vip/live/mx/4L?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Max 5 Low",
+  "url": "http://radio.anisfm.vip/live/mx/5L?token={ANIS_TOKEN}"
+ },
+ {
+  "name": "Anis Max 6 Low",
+  "url": "http://radio.anisfm.vip/live/mx/6L?token={ANIS_TOKEN}"
+ }
+]

@@ -20,6 +20,9 @@ class SourceRepository(private val ctx: Context, private val prefs: Prefs) {
         reload()
     }
 
+    /** يعيد بناء القائمة (بعد تغيير رمز أنيس مثلًا). */
+    fun reloadAll() = reload()
+
     fun find(id: String?): AudioSource? = id?.let { i -> _all.value.firstOrNull { it.id == i } }
 
     private fun reload() {
@@ -29,7 +32,18 @@ class SourceRepository(private val ctx: Context, private val prefs: Prefs) {
         // الصوتية الفارغة المدمجة أولًا، ونحذف رابط المثال التجريبي القديم
         _all.value = listOf(SourceGroups.silence()) +
             official.filter { !it.url.contains("example.com") } +
+            bundled() +
             parse(prefs.userSourcesJson)
+    }
+
+    /** الصوتيات المدمجة بالتطبيق (assets/bundled_sources.json). */
+    private fun bundled(): List<AudioSource> = try {
+        val token = prefs.anisToken
+        parse(ctx.assets.open("bundled_sources.json").bufferedReader().use { it.readText() })
+            // المعرّف يبقى من الرابط الأصلي (القالب) حتى لا يتغيّر عند تغيير الرمز
+            .map { it.copy(bundled = true, url = it.url.replace("{ANIS_TOKEN}", token)) }
+    } catch (e: Exception) {
+        emptyList()
     }
 
     private fun parse(json: String): List<AudioSource> = try {
@@ -61,7 +75,7 @@ class SourceRepository(private val ctx: Context, private val prefs: Prefs) {
         reload()
     }
 
-    private fun userSources() = _all.value.filter { !it.official }
+    private fun userSources() = _all.value.filter { !it.official && !it.bundled }
 
     fun addAll(items: List<Pair<String, String>>): Int {
         val existing = userSources().toMutableList()

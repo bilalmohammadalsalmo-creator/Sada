@@ -204,7 +204,7 @@ class AutoSyncEngine(
                 val target = pendingVideoMs
                 val before = prefs.videoDelayMs
                 if (target < 0 || target == before) { pendingVideoMs = -1; break }
-                val r = control.setVideoDelay(target, relativeFrom = null)
+                val r = control.nudgeVideoDelaySteps((target - before) / 500)
                 if (r.ok) {
                     videoTrusted = true
                     val settle = abs(r.appliedMs - before) + SETTLE_MS
@@ -459,6 +459,8 @@ class AutoSyncEngine(
         afterChannelChange = false
         pc.stop()
         pc.setMyAudio(true)
+        videoWorker?.cancel()
+        pendingVideoMs = -1
         if (prefs.adbPortFound > 0 && (prefs.videoDelayMs > 0 || !videoTrusted)) resetVideoDelay()
         else note("أُوقف صدى")
     }
@@ -775,6 +777,8 @@ class AutoSyncEngine(
         scope.launch {
             val r = control.setVideoDelay(0)
             videoTrusted = r.ok
+            prefs.videoDelayMs = 0 // القيمة المعروضة بالوحة تُصفَّر دائمًا بعد الإيقاف الكامل
+            pendingVideoMs = -1
             note(if (r.ok) "تأخير الصورة صُفّر" else "تعذّر التصفير: ${r.error}")
             publish()
         }

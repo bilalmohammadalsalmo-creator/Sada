@@ -81,6 +81,7 @@ class PanelAccessibilityService : AccessibilityService() {
         }
         b.update(
             app.player.ui.value.source?.name ?: "—",
+            ProgramInfo.textFor(app.player.ui.value.source?.name),
             String.format(java.util.Locale.US, "%.1f s", v / 1000.0),
             String.format(java.util.Locale.US, "%.1f s", a / 1000.0),
             badgeLast,
@@ -130,7 +131,36 @@ class PanelAccessibilityService : AccessibilityService() {
         instance = this
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    private var lastBannerParse = 0L
+
+    /** شريط معلومات القناة في واجهة الريسيفر: نقرأ منه اسم البرنامج الجاري (المباراة). */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val pkg = event?.packageName?.toString() ?: return
+        if (pkg != RECEIVER_UI_PKG) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastBannerParse < 800) return
+        lastBannerParse = now
+        handler.postDelayed({
+            try { parseBanner() } catch (e: Exception) { AppLog.d("banner parse: $e") }
+        }, 300)
+    }
+
+    private fun collectList(n: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int = 0) {
+        if (n == null || depth > 40) return
+        n.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
+        for (i in 0 until n.childCount) collectList(n.getChild(i), out, depth + 1)
+    }
+
+    private fun parseBanner() {
+        val ws = windows ?: return
+        for (i in 0 until ws.size) {
+            val root = ws[i].root ?: continue
+            if (root.packageName?.toString() != RECEIVER_UI_PKG) continue
+            val lines = ArrayList<String>()
+            collectList(root, lines)
+            ProgramInfo.parse(lines)
+        }
+    }
 
     override fun onInterrupt() = Unit
 
@@ -429,6 +459,7 @@ class PanelAccessibilityService : AccessibilityService() {
         @Volatile
         var instance: PanelAccessibilityService? = null
 
+        private const val RECEIVER_UI_PKG = "com.tosmart.aurum"
         private const val DOUBLE_PRESS_MS = 700L
         private const val IDLE_HIDE_MS = 20_000L
         private const val RESYNC_DELAY_MS = 2_500L

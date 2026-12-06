@@ -28,6 +28,7 @@ class App : Application() {
         autoSync = AutoSyncEngine(this, player, prefs)
         study = AppStudy(this)
         app.sadasync.control.ReceiverDelayReport.register(this)
+        app.sadasync.epg.TvGuide.start(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO))
     }
 
     companion object {

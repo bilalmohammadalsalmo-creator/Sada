@@ -399,7 +399,8 @@ class PanelView(ctx: Context) : View(ctx) {
         var y = top
 
         // المصدر الحالي
-        val srcName = p.source?.name ?: "لم تختر مصدرًا"
+        val prog = ProgramInfo.textFor(p.source?.name)
+        val srcName = (p.source?.name ?: "لم تختر مصدرًا") + if (prog.isNotEmpty()) "  ·  $prog" else ""
         drawText(c, fit(srcName, detW, 20f), detRight, y + dp(20f), 20f, Color.WHITE, true, bold = true)
         y += dp(30f)
         val statusLine = info.text

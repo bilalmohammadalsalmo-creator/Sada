@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -113,10 +114,25 @@ fun MainScreen() {
 
     Row(Modifier.fillMaxSize()) {
         // القائمة الجانبية: ضغطة واحدة لأعلى/أسفل = تبويب واحد بالضبط
+        val lastNavNs = remember { longArrayOf(0L) }
         Column(
             Modifier
                 .fillMaxHeight()
                 .width(280.dp)
+                // ضغطة واحدة = حركة واحدة: نتجاهل تكرار المفتاح وأي ضغطة أسرع من 350 مللي ثانية
+                .onPreviewKeyEvent { e ->
+                    if (e.type == KeyEventType.KeyDown && (e.key == Key.DirectionUp || e.key == Key.DirectionDown)) {
+                        val now = System.nanoTime()
+                        if (e.nativeKeyEvent.repeatCount > 0 || now - lastNavNs[0] < 350_000_000L) {
+                            true
+                        } else {
+                            lastNavNs[0] = now
+                            false
+                        }
+                    } else {
+                        false
+                    }
+                }
                 .background(Surf1.copy(alpha = 0.85f))
                 .padding(horizontal = 18.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -448,16 +464,24 @@ private fun LibraryTab() {
                                     tint = if (playingNow) OnAccent else TextMain, iconSize = 30.dp,
                                 )
                             }
-                            Text(
-                                s.name, Modifier.weight(1f),
-                                fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
-                                color = if (current) AccentHi else TextMain,
-                            )
+                            val guideTick by app.sadasync.epg.TvGuide.tick.collectAsState()
+                            val guideList by app.sadasync.epg.TvGuide.matches.collectAsState()
+                            val matchText = remember(guideTick, guideList, s.name) { app.sadasync.epg.TvGuide.textFor(s.name) }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    s.name,
+                                    fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+                                    color = if (current) AccentHi else TextMain,
+                                )
+                                if (matchText.isNotEmpty()) {
+                                    Text(matchText, fontSize = 16.sp, color = Gold)
+                                }
+                            }
                             if (s.official) Pill("رسمي", Gold)
                             if (playingNow) Pill("يعمل", Good)
                         }
                     }
-                    if (!s.official) TvButton("حذف", icon = SadaIcon.Trash) { app.sources.remove(s.id) }
+                    if (!s.official && !s.bundled) TvButton("حذف", icon = SadaIcon.Trash) { app.sources.remove(s.id) }
                 }
             }
         }
@@ -509,6 +533,30 @@ private fun AddUrlDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
 // ---------------------------------------------------------------- الإعدادات
 
 @Composable
+private fun TokenDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var t by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Surf1,
+        titleContentColor = TextMain,
+        textContentColor = TextMain,
+        title = { Text("رمز أنيس", fontWeight = FontWeight.Bold) },
+        text = {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                OutlinedTextField(
+                    value = t,
+                    onValueChange = { t = it },
+                    singleLine = true,
+                    label = { Text("الرمز الذي بعد token=") },
+                )
+            }
+        },
+        confirmButton = { TvButton("حفظ", primary = true) { onSave(t.trim()) } },
+        dismissButton = { TvButton("إلغاء", onClick = onDismiss) },
+    )
+}
+
+@Composable
 private fun SectionLabel(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, color = Accent, modifier = Modifier.padding(top = 10.dp))
 }
@@ -535,6 +583,27 @@ private fun SettingsTab() {
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PageHeader(SadaIcon.Settings, "الإعدادات")
+
+        SectionLabel("صوتيات أنيس")
+        var showToken by remember { mutableStateOf(false) }
+        var tokenSaved by remember { mutableStateOf(prefs.anisToken.isNotEmpty()) }
+        Text(
+            if (tokenSaved) "الرمز محفوظ على هذا الجهاز" else "لم تُدخل الرمز بعد، لن تعمل صوتيات أنيس قبل إدخاله",
+            color = if (tokenSaved) Good else Gold, fontSize = 18.sp,
+        )
+        TvButton(if (tokenSaved) "تغيير رمز أنيس" else "إدخال رمز أنيس") { showToken = true }
+        if (showToken) {
+            TokenDialog(
+                initial = prefs.anisToken,
+                onDismiss = { showToken = false },
+                onSave = { t ->
+                    prefs.anisToken = t
+                    app.sources.reloadAll()
+                    tokenSaved = t.isNotEmpty()
+                    showToken = false
+                },
+            )
+        }
 
         SectionLabel("المزامنة التلقائية")
         ToggleRow("المزامنة التلقائية المستمرة", autoSync, "تقيس الفرق وتؤخر الصورة وحدها") {
