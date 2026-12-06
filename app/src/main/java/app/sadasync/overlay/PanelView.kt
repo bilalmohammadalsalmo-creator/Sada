@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
+import app.sadasync.epg.TvGuide
 import app.sadasync.App
 import app.sadasync.data.AudioSource
 import app.sadasync.data.SourceGroups
@@ -274,6 +275,13 @@ class PanelView(ctx: Context) : View(ctx) {
             }
             val isCur = e.src != null && e.src.id == curId
             drawText(c, fit(e.title, (r - l) - dp(70f), 16f), r - dp(14f), y + dp(24f), 16f, if (isCur) GREEN else Color.WHITE, true, bold = isCur)
+            // اسم المباراة بجانب اسم الصوتية (من جدول المباريات)
+            val m = if (e.src != null) TvGuide.textFor(e.src.name) else ""
+            if (m.isNotEmpty()) {
+                val used: Float = dp(14f) + e.title.length.toFloat() * dp(8.6f) + dp(16f)
+                val room: Float = (r - l) - used - dp(44f)
+                if (room > dp(60f)) drawText(c, fit(m, room, 13f), r - used, y + dp(24f), 13f, GOLD, true)
+            }
             val sub = if (isCur) "✓" else e.sub
             if (sub.isNotEmpty()) drawText(c, sub, l + dp(14f), y + dp(24f), 14f, if (isCur) GREEN else GOLD, false)
         }

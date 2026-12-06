@@ -344,8 +344,9 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                         // تصفير كامل (إيقاف صدى): الأحمر = «Set Default» ثلاث مرات، تفصل بينها مهلة لانتهاء عجلة القناة
                         repeat(3) { keys(183); delay(1800) }
                     } else {
-                    keys(183); delay(900)
+                    // النسبي الحقيقي: بلا «Set Default»، فالفارق يُضاف على القيمة الموجودة في الريسيفر
                     if (relativeFrom == null) {
+                        keys(183); delay(900)
                         keys(*IntArray(125) { 21 }); delay(500)     // تصفير (حتى 60 ث)
                         if (steps > 0) keys(*IntArray(steps) { 22 }) // خطوات 0.5 ث
                     } else if (relDeltaSteps > 0) keys(*IntArray(relDeltaSteps) { 22 })

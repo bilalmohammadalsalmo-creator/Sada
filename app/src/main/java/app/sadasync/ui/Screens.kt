@@ -786,6 +786,7 @@ private fun DiagnosticsTab() {
             Text("الالتقاط: ${eng.capture}", fontSize = 18.sp)
             Text("التحكم بالريسيفر: ${eng.control}", fontSize = 18.sp)
             Text("كتم القناة — ${app.autoSync.muteReport}", fontSize = 18.sp)
+            Text("انجراف الصوتية — ${app.autoSync.driftReport}", fontSize = 18.sp)
         }
 
         SadaCard(Modifier.fillMaxWidth()) {
