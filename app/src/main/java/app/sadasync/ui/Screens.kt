@@ -63,7 +63,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -77,6 +76,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import app.sadasync.App
 import app.sadasync.BuildConfig
 import app.sadasync.data.SupportReporter
+import app.sadasync.epg.TvGuide
 import app.sadasync.data.UpdateChecker
 import app.sadasync.data.UpdateInfo
 import app.sadasync.overlay.PanelAccessibilityService
@@ -464,9 +464,9 @@ private fun LibraryTab() {
                                     tint = if (playingNow) OnAccent else TextMain, iconSize = 30.dp,
                                 )
                             }
-                            val guideTick by app.sadasync.epg.TvGuide.tick.collectAsState()
-                            val guideList by app.sadasync.epg.TvGuide.matches.collectAsState()
-                            val matchText = remember(guideTick, guideList, s.name) { app.sadasync.epg.TvGuide.textFor(s.name) }
+                            val guideTick by TvGuide.tick.collectAsState()
+                            val guideList by TvGuide.matches.collectAsState()
+                            val matchText = remember(guideTick, guideList, s.name) { TvGuide.textFor(s.name) }
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     s.name,
