@@ -347,30 +347,12 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                         // تصفير كامل (إيقاف صدى): الأحمر = «Set Default» ثلاث مرات، تفصل بينها مهلة لانتهاء عجلة القناة
                         repeat(3) { keys(183); delay(1800) }
                     } else {
-                    // النسبي الحقيقي: بلا «Set Default»، فالفارق يُضاف على القيمة الموجودة في الريسيفر
-                    // دائمًا نبدأ بضغطة واحدة بالاتجاه المتوقع: تُظهر الشريط فنقرأ القيمة الحقيقية من القائمة
-                    // ثم نضغط الفرق فقط. لا تصفير ولا 120 ضغطة إلا إذا تعذّرت القراءة ولم نكن واثقين من القيمة.
-                    val svc = PanelAccessibilityService.instance
-                    val firstKey = if (relDeltaSteps < 0) 21 else 22
-                    keys(firstKey); delay(600)
-                    var cur = svc?.readVideoDelayMs()
-                    if (cur != null) {
-                        var tries = 0
-                        while (tries < 3) {
-                            val d = steps - (cur!! + 250) / 500
-                            if (d == 0) break
-                            if (d > 0) keys(*IntArray(d) { 22 }) else keys(*IntArray(-d) { 21 })
-                            delay(700 + Math.abs(d) * 15L)
-                            cur = svc?.readVideoDelayMs() ?: break
-                            tries++
-                        }
-                        if (cur != null) finalMs = cur
-                    } else {
-                        // لا قراءة: نضيف الفرق فوق القيمة المسجّلة، بدون أي تصفير
-                        val rest = relDeltaSteps - (if (firstKey == 22) 1 else -1)
-                        if (rest > 0) keys(*IntArray(rest) { 22 }) else if (rest < 0) keys(*IntArray(-rest) { 21 })
-                        delay(900 + Math.abs(rest) * 15L)
-                    }
+                    // إضافة الفرق فقط: ضغطات يمين (زيادة) أو يسار (نقصان) بعدد الخطوات، بدون أي تصفير وبدون أي تصحيح للقيمة الموجودة
+                    if (relDeltaSteps > 0) keys(*IntArray(relDeltaSteps) { 22 })
+                    else if (relDeltaSteps < 0) keys(*IntArray(-relDeltaSteps) { 21 })
+                    delay(900 + Math.abs(relDeltaSteps) * 15L)
+                    // قراءة للعرض فقط (لا نضغط شيئًا بناءً عليها): تُظهر الرقم الحقيقي بالتشخيص
+                    PanelAccessibilityService.instance?.readVideoDelayMs()
                     }
                     keys(23); delay(500)   // موافق: تثبيت الفارق قبل الخروج
                     // القائمة تبقى ظاهرة بعد الموافق وتحتاج رجوعين إضافيين لتُغلق تمامًا
