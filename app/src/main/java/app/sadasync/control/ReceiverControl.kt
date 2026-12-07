@@ -347,31 +347,35 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                         repeat(3) { keys(183); delay(1800) }
                     } else {
                     // النسبي الحقيقي: بلا «Set Default»، فالفارق يُضاف على القيمة الموجودة في الريسيفر
-                    if (relativeFrom == null) {
-                        // نحاول قراءة القيمة الحقيقية من القائمة: ضغطة يمين تُظهر الشريط، ثم نضغط الفرق فقط (ثوانٍ بدل دقائق)
-                        val svc = PanelAccessibilityService.instance
-                        keys(22); delay(600)
-                        var cur = svc?.readVideoDelayMs()
-                        if (cur != null) {
-                            var tries = 0
-                            while (tries < 3) {
-                                val d = steps - (cur!! + 250) / 500
-                                if (d == 0) break
-                                if (d > 0) keys(*IntArray(d) { 22 }) else keys(*IntArray(-d) { 21 })
-                                delay(700 + Math.abs(d) * 15L)
-                                cur = svc?.readVideoDelayMs() ?: break
-                                tries++
-                            }
-                            if (cur != null) finalMs = cur
-                        } else {
-                            // القراءة غير متاحة: الطريقة القديمة (تصفير ثم الرقم)
-                            keys(183); delay(900)
-                            keys(*IntArray(125) { 21 }); delay(500)     // تصفير (حتى 60 ث)
-                            if (steps > 0) keys(*IntArray(steps) { 22 }) // خطوات 0.5 ث
+                    // دائمًا نبدأ بضغطة واحدة بالاتجاه المتوقع: تُظهر الشريط فنقرأ القيمة الحقيقية من القائمة
+                    // ثم نضغط الفرق فقط. لا تصفير ولا 120 ضغطة إلا إذا تعذّرت القراءة ولم نكن واثقين من القيمة.
+                    val svc = PanelAccessibilityService.instance
+                    val firstKey = if (relativeFrom != null && relDeltaSteps < 0) 21 else 22
+                    keys(firstKey); delay(600)
+                    var cur = svc?.readVideoDelayMs()
+                    if (cur != null) {
+                        var tries = 0
+                        while (tries < 3) {
+                            val d = steps - (cur!! + 250) / 500
+                            if (d == 0) break
+                            if (d > 0) keys(*IntArray(d) { 22 }) else keys(*IntArray(-d) { 21 })
+                            delay(700 + Math.abs(d) * 15L)
+                            cur = svc?.readVideoDelayMs() ?: break
+                            tries++
                         }
-                    } else if (relDeltaSteps > 0) keys(*IntArray(relDeltaSteps) { 22 })
-                    else if (relDeltaSteps < 0) keys(*IntArray(-relDeltaSteps) { 21 })
-                    if (relativeFrom != null) delay(900 + Math.abs(relDeltaSteps) * 15L) else delay(300)
+                        if (cur != null) finalMs = cur
+                    } else if (relativeFrom != null) {
+                        // لا قراءة لكننا واثقون من القيمة: نكمل الفرق نسبيًا بدون تصفير
+                        val rest = relDeltaSteps - (if (firstKey == 22) 1 else -1)
+                        if (rest > 0) keys(*IntArray(rest) { 22 }) else if (rest < 0) keys(*IntArray(-rest) { 21 })
+                        delay(900 + Math.abs(rest) * 15L)
+                    } else {
+                        // لا قراءة ولا ثقة بالقيمة: الطريقة القديمة (تصفير ثم الرقم)
+                        keys(183); delay(900)
+                        keys(*IntArray(125) { 21 }); delay(500)
+                        if (steps > 0) keys(*IntArray(steps) { 22 })
+                        delay(900 + steps * 15L)
+                    }
                     }
                     keys(23); delay(500)   // موافق: تثبيت الفارق قبل الخروج
                     // القائمة تبقى ظاهرة بعد الموافق وتحتاج رجوعين إضافيين لتُغلق تمامًا

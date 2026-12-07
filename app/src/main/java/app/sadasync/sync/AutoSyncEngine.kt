@@ -723,8 +723,8 @@ class AutoSyncEngine(
         val before = prefs.videoDelayMs
         mark("يبدأ ضبط تأخير الصورة")
         // نسبي فقط إن كنا واثقين من قيمة الريسيفر؛ وإلا قيمة مطلقة (تصفير ثم الرقم) فيتطابق ما نعرضه مع الواقع
-        // دائمًا قيمة مطلقة (Set Default ثم الرقم الكامل): الريسيفر يعود لحالة معروفة، فلا تتراكم الأخطاء أبدًا
-        val r = control.setVideoDelay(step.videoMs, relativeFrom = null)
+        // نسبي عند الثقة بالقيمة (ضغطات الفرق فقط)، ومصحَّح بقراءة الرقم الحقيقي من القائمة. التصفير فقط لأول مرة أو عند الشك
+        val r = control.setVideoDelay(step.videoMs, relativeFrom = if (videoTrusted) before else null)
         if (!r.ok) {
             videoTrusted = false
             synchronized(brain) { brain.onApplyFailed(System.nanoTime(), "تعذّر ضبط تأخير الصورة: ${r.error}") }
