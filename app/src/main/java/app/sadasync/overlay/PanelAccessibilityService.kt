@@ -162,6 +162,32 @@ class PanelAccessibilityService : AccessibilityService() {
         }
     }
 
+    /**
+     * يقرأ قيمة «Video Delay» الظاهرة في قائمة الصوت بالريسيفر (مثل 2.0 sec) بالميلي ثانية، أو null إن لم تظهر.
+     * هكذا نعرف القيمة الحقيقية بدل افتراضها، فلا نحتاج تصفير القائمة بـ 120 ضغطة.
+     */
+    fun readVideoDelayMs(): Int? {
+        val ws = windows ?: return null
+        val sample = ArrayList<String>()
+        for (i in 0 until ws.size) {
+            val root = ws[i].root ?: continue
+            if (root.packageName?.toString() == packageName) continue
+            val lines = ArrayList<String>()
+            collectList(root, lines)
+            if (sample.size < 12) sample.addAll(lines.take(12 - sample.size))
+            val idx = lines.indexOfFirst { it.contains("Video Delay", ignoreCase = true) }
+            if (idx < 0) continue
+            for (j in idx until minOf(idx + 5, lines.size)) {
+                val m = Regex("(\\d+(?:\\.\\d+)?)\\s*sec", RegexOption.IGNORE_CASE).find(lines[j]) ?: continue
+                val ms = Math.round(m.groupValues[1].toDouble() * 1000).toInt()
+                menuRead.value = "قرأت من القائمة: ${ms / 1000.0} ث"
+                return ms
+            }
+        }
+        menuRead.value = "لم أجد Video Delay بالقائمة. النصوص: " + sample.joinToString(" | ") { it.take(30) }
+        return null
+    }
+
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
@@ -455,6 +481,9 @@ class PanelAccessibilityService : AccessibilityService() {
     companion object {
         /** نتيجة قراءة نص الشاشة، يعرضها التشخيص. */
         val screenText = MutableStateFlow("لم يُجرَّب بعد")
+
+        /** آخر قراءة لتأخير الصورة من قائمة الريسيفر (للتشخيص). */
+        val menuRead = MutableStateFlow("لم تُقرأ بعد")
 
         @Volatile
         var instance: PanelAccessibilityService? = null

@@ -61,6 +61,10 @@ class AutoSyncEngine(
     companion object {
         const val RATE = 16_000
         private const val TICK_MS = 500L
+        private const val REPAIR_BUDGET_MS = 2_000
+        private const val SMALL_LATE_MS = 1_500
+        /** أقصى تأخير للصورة تضبطه المزامنة التلقائية بنفسها (اليدوي بالأسهم يبقى حتى 60 ث). */
+        private const val AUTO_VIDEO_MAX_MS = 40_000
         private const val STEP_EVERY_TICKS = 2
         private const val MEASURE_LIMIT_NS = 180_000_000_000L
         private const val REPAIR_NS = 600_000_000_000L
@@ -139,6 +143,8 @@ class AutoSyncEngine(
     @Volatile
     private var repairUntilNs = 0L
     private var repairRefreshes = 0
+    /** أقصى ما نسمح به لزيادة تأخير الصورة بعد الانقطاعات (فروق صغيرة فقط) منذ بدء المباراة أو تغيير القناة. */
+    private var repairBudgetMs = REPAIR_BUDGET_MS
     private var lastRepairRefreshNs = 0L
 
     /** كتمنا التعليق نحن (وليس المستخدم) لأن المطابقة فشلت بعد تغيير القناة. */
@@ -257,6 +263,12 @@ class AutoSyncEngine(
     val muteReport: String get() = channelMute.report
 
     val running: Boolean get() = job?.isActive == true
+
+    /** مراقبة انجراف الصوتية (وضع آمن، للتشخيص فقط): آخر قيمة وأكبر قيمة منذ آخر تثبّت. */
+    @Volatile var driftReport: String = "لم تبدأ بعد"
+        private set
+    private var driftMax = 0
+    private var driftLogNs = 0L
 
     init {
         // تبدأ المزامنة مع أول تشغيل لصوتك (إن كانت مفعّلة)، وكل اضطراب لاحق يعيد القياس
@@ -480,6 +492,7 @@ class AutoSyncEngine(
 
     /** يُستدعى عند تغيير القناة على الريسيفر: التأخير السابق انتهى ومحتوى القناة تغيّر. */
     fun onChannelChange() {
+        repairBudgetMs = REPAIR_BUDGET_MS
         videoTrusted = false
         afterChannelChange = true
         if (!running) return
@@ -493,7 +506,7 @@ class AutoSyncEngine(
         if (!running) return
         mark("تحميل أو انقطاع في الصوتية")
         if (wasLocked) restartSyncClock() // مزامنة جديدة: العدّاد من الأول
-        if (wasLocked && !afterChannelChange) repairUntilNs = System.nanoTime() + REPAIR_NS
+        if ((wasLocked || (videoTrusted && prefs.videoDelayMs > 0)) && !afterChannelChange) repairUntilNs = System.nanoTime() + REPAIR_NS
         if (measuring && needCalib) restartCalibration()
         allowMeasuring()
         synchronized(brain) { brain.onExternalRestart(System.nanoTime()) }
@@ -588,7 +601,30 @@ class AutoSyncEngine(
                 if (usingEcho && !measuring && actions.isNotEmpty()) brain.reset(System.nanoTime())
                 else for (a in actions) execute(a)
             }
+            watchDrift()
             publish()
+        }
+    }
+
+    /** وضع آمن: يقيس ما كنا سنعدّله بدون أن نعدّل. نقارنه لاحقًا مع قياس الميكروفون. */
+    private fun watchDrift() {
+        val locked = brain.info.phase == SyncBrain.Phase.LOCKED
+        if (!locked || !pc.ui.value.playing) {
+            if (pc.driftArmed) pc.disarmDrift()
+            return
+        }
+        if (!pc.driftArmed) {
+            driftMax = 0
+            pc.armDrift()
+            return
+        }
+        val d = pc.driftMs ?: return
+        if (kotlin.math.abs(d) > kotlin.math.abs(driftMax)) driftMax = d
+        driftReport = "الآن $d م.ث، الأكبر $driftMax م.ث (للمراقبة فقط، لا يعدّل)"
+        val now = System.nanoTime()
+        if (now - driftLogNs > 10_000_000_000L) {
+            driftLogNs = now
+            AppLog.d("drift now=$d max=$driftMax")
         }
     }
 
@@ -628,6 +664,8 @@ class AutoSyncEngine(
     private suspend fun execute(a: SyncBrain.Action) {
         val have = pc.ui.value.delayMs
         val repair = System.nanoTime() < repairUntilNs
+        // فرق صغير بعد الانقطاع (حتى 1.5 ث): نصلحه بالصورة والصوت مباشرة ضمن ميزانية صغيرة، بدل ما نتركه أو نكرر التحديث
+        val small = repair && a is SyncBrain.Action.DelayVideo && a.rawOffsetMs <= SMALL_LATE_MS && repairBudgetMs >= a.rawOffsetMs
         when (a) {
             is SyncBrain.Action.DelayAudio -> {
                 val step = if (absoluteVideo() && !repair) {
@@ -643,7 +681,7 @@ class AutoSyncEngine(
                 } else if (repair && have > 0) {
                     // بعد انقطاع الصوتية: نقلّل ما نستطيع من تأخير صوتنا ولا نلمس الصورة
                     applyAudioDelta(-have, "الصوتية عادت متأخرة: صوتك صار بلا تأخير")
-                } else if (repair) {
+                } else if (repair && !small) {
                     // بعد انقطاع الصوتية لا نلمس الصورة أبدًا: نحدّث الصوتية تلقائيًا (كما لو ضغطت التحديث بنفسك) ثم نقيس
                     val now = System.nanoTime()
                     if (repairRefreshes < 3 && now - lastRepairRefreshNs > 6_000_000_000L) {
@@ -657,7 +695,7 @@ class AutoSyncEngine(
                         synchronized(brain) { brain.onApplyFailed(now, "بعد الانقطاع: لا تغيير على الصورة") }
                     }
                 } else if (absoluteVideo()) {
-                    repairUntilNs = 0L // تأخير صوتنا لا يكفي: لا بد من الصورة
+                    if (small) repairBudgetMs -= a.rawOffsetMs else repairUntilNs = 0L // تأخير صوتنا لا يكفي: لا بد من الصورة
                     var step = DelayPlan.late(a.rawOffsetMs, a.ms, have, prefs.videoDelayMs, true)
                     // تطابق الصورة والصوت معًا: نحسب تأخير صوتنا المتوقع مع تغيير الصورة (فقط حين يكون تأخير الصورة صفرًا،
                     // فالرقم موثوق) ليأتي التعليق صحيحًا من أول مرة، والقياس التالي يصحّح الباقي
@@ -665,7 +703,10 @@ class AutoSyncEngine(
                         val predicted = step.videoMs + have - a.rawOffsetMs
                         if (predicted in 0..1200) step = DelayPlan.Step.Video(step.videoMs, predicted)
                     }
-                    if (step is DelayPlan.Step.Video) applyVideo(step)
+                    if (step is DelayPlan.Step.Video && step.videoMs > AUTO_VIDEO_MAX_MS) {
+                        note("تأخير الصورة المطلوب ${step.videoMs / 1000} ث أكبر من الحد التلقائي ${AUTO_VIDEO_MAX_MS / 1000} ث: لم ألمس الصورة")
+                        synchronized(brain) { brain.onApplyFailed(System.nanoTime(), "تأخير الصورة سيتجاوز الحد التلقائي") }
+                    } else if (step is DelayPlan.Step.Video) applyVideo(step)
                     else synchronized(brain) {
                         brain.onApplyFailed(System.nanoTime(), "الفرق أكبر من حد تأخير الصورة في الريسيفر")
                     }
@@ -682,7 +723,8 @@ class AutoSyncEngine(
         val before = prefs.videoDelayMs
         mark("يبدأ ضبط تأخير الصورة")
         // نسبي فقط إن كنا واثقين من قيمة الريسيفر؛ وإلا قيمة مطلقة (تصفير ثم الرقم) فيتطابق ما نعرضه مع الواقع
-        val r = control.setVideoDelay(step.videoMs, relativeFrom = if (videoTrusted) before else null)
+        // نسبي عند الثقة بالقيمة (ضغطات الفرق فقط)، ومصحَّح بقراءة الرقم الحقيقي من القائمة. التصفير فقط لأول مرة أو عند الشك
+        val r = control.setVideoDelay(step.videoMs, relativeFrom = before)
         if (!r.ok) {
             videoTrusted = false
             synchronized(brain) { brain.onApplyFailed(System.nanoTime(), "تعذّر ضبط تأخير الصورة: ${r.error}") }
