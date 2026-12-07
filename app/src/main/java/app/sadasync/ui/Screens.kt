@@ -758,14 +758,19 @@ private fun DiagnosticsTab() {
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PageHeader(SadaIcon.Pulse, "التشخيص", "إن لم تعمل المزامنة، هنا تعرف أي جزء ناقص")
 
+        // ملخص سريع بأول الصفحة (كان مدفونًا بآخرها)
+        SadaCard(Modifier.fillMaxWidth()) {
+            Text("ملخص سريع", style = MaterialTheme.typography.titleMedium)
+            Text("إصدار التطبيق: ${BuildConfig.VERSION_NAME}", fontSize = 18.sp)
+            Text("كتم القناة — ${app.autoSync.muteReport}", fontSize = 18.sp)
+            Text("انجراف الصوتية — ${app.autoSync.driftReport}", fontSize = 18.sp)
+            Text("قراءة تأخير الصورة — ${PanelAccessibilityService.menuRead.value}", fontSize = 18.sp)
+        }
+
         SadaCard(Modifier.fillMaxWidth()) {
             Text("توقيت آخر مزامنة (صوّر هذا المربع)", style = MaterialTheme.typography.titleMedium)
             Text(eng.timing.ifEmpty { "لم تبدأ بعد" }, fontSize = 17.sp)
         }
-        ScreenReadCard()
-        EpgProbeCard()
-        DirectDelayCard()
-        StudyCard()
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             StatusTile(
@@ -877,25 +882,6 @@ private fun DiagnosticsTab() {
             if (devMsg.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Text(devMsg, color = Gold, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        SadaCard(Modifier.fillMaxWidth()) {
-            Text("اختبار التحكم بالريسيفر", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "شغّل القناة، ثم اضغط الزر هنا واخرج فورًا إلى القناة (لديك 15 ثانية، تكفي لعجلة التحميل). سيُرسل إيقافًا مؤقتًا ثم يستأنف بعد 5 ثوانٍ. إن تجمّدت الصورة فالتحكم يعمل. " +
-                    "لطريقة ADB: فعّل خيارات المطوّر ثم \"تصحيح ADB عبر الشبكة\"، ووافق على المفتاح عند ظهور النافذة.",
-                color = Muted, fontSize = 17.sp,
-            )
-            Spacer(Modifier.height(14.dp))
-            // لا نعطّل الزر أثناء الاختبار: تعطيله يُفقده التركيز فيقفز إلى القائمة الجانبية وتتغير الصفحة
-            TvButton("اختبار الإيقاف المؤقت", primary = true, icon = SadaIcon.Play) {
-                app.autoSync.runPauseTest()
-            }
-            if (testMsg.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Text(testMsg, color = AccentHi, fontWeight = FontWeight.Bold)
             }
         }
 
