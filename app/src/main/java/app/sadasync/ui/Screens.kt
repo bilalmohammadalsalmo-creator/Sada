@@ -77,9 +77,9 @@ import app.sadasync.App
 import app.sadasync.BuildConfig
 import app.sadasync.data.SupportReporter
 import app.sadasync.epg.TvGuide
+import app.sadasync.overlay.PanelAccessibilityService
 import app.sadasync.data.UpdateChecker
 import app.sadasync.data.UpdateInfo
-import app.sadasync.overlay.PanelAccessibilityService
 import app.sadasync.sync.CaptureHolder
 import app.sadasync.data.Prefs
 import app.sadasync.sync.CaptureProjectionActivity
@@ -787,6 +787,7 @@ private fun DiagnosticsTab() {
             Text("التحكم بالريسيفر: ${eng.control}", fontSize = 18.sp)
             Text("كتم القناة — ${app.autoSync.muteReport}", fontSize = 18.sp)
             Text("انجراف الصوتية — ${app.autoSync.driftReport}", fontSize = 18.sp)
+            Text("قراءة تأخير الصورة — ${PanelAccessibilityService.menuRead.value}", fontSize = 18.sp)
         }
 
         SadaCard(Modifier.fillMaxWidth()) {

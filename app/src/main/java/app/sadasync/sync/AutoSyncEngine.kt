@@ -61,6 +61,8 @@ class AutoSyncEngine(
     companion object {
         const val RATE = 16_000
         private const val TICK_MS = 500L
+        private const val REPAIR_BUDGET_MS = 2_000
+        private const val SMALL_LATE_MS = 1_500
         /** أقصى تأخير للصورة تضبطه المزامنة التلقائية بنفسها (اليدوي بالأسهم يبقى حتى 60 ث). */
         private const val AUTO_VIDEO_MAX_MS = 40_000
         private const val STEP_EVERY_TICKS = 2
@@ -141,6 +143,8 @@ class AutoSyncEngine(
     @Volatile
     private var repairUntilNs = 0L
     private var repairRefreshes = 0
+    /** أقصى ما نسمح به لزيادة تأخير الصورة بعد الانقطاعات (فروق صغيرة فقط) منذ بدء المباراة أو تغيير القناة. */
+    private var repairBudgetMs = REPAIR_BUDGET_MS
     private var lastRepairRefreshNs = 0L
 
     /** كتمنا التعليق نحن (وليس المستخدم) لأن المطابقة فشلت بعد تغيير القناة. */
@@ -488,6 +492,7 @@ class AutoSyncEngine(
 
     /** يُستدعى عند تغيير القناة على الريسيفر: التأخير السابق انتهى ومحتوى القناة تغيّر. */
     fun onChannelChange() {
+        repairBudgetMs = REPAIR_BUDGET_MS
         videoTrusted = false
         afterChannelChange = true
         if (!running) return
@@ -659,6 +664,8 @@ class AutoSyncEngine(
     private suspend fun execute(a: SyncBrain.Action) {
         val have = pc.ui.value.delayMs
         val repair = System.nanoTime() < repairUntilNs
+        // فرق صغير بعد الانقطاع (حتى 1.5 ث): نصلحه بالصورة والصوت مباشرة ضمن ميزانية صغيرة، بدل ما نتركه أو نكرر التحديث
+        val small = repair && a is SyncBrain.Action.DelayVideo && a.rawOffsetMs <= SMALL_LATE_MS && repairBudgetMs >= a.rawOffsetMs
         when (a) {
             is SyncBrain.Action.DelayAudio -> {
                 val step = if (absoluteVideo() && !repair) {
@@ -674,7 +681,7 @@ class AutoSyncEngine(
                 } else if (repair && have > 0) {
                     // بعد انقطاع الصوتية: نقلّل ما نستطيع من تأخير صوتنا ولا نلمس الصورة
                     applyAudioDelta(-have, "الصوتية عادت متأخرة: صوتك صار بلا تأخير")
-                } else if (repair) {
+                } else if (repair && !small) {
                     // بعد انقطاع الصوتية لا نلمس الصورة أبدًا: نحدّث الصوتية تلقائيًا (كما لو ضغطت التحديث بنفسك) ثم نقيس
                     val now = System.nanoTime()
                     if (repairRefreshes < 3 && now - lastRepairRefreshNs > 6_000_000_000L) {
@@ -688,7 +695,7 @@ class AutoSyncEngine(
                         synchronized(brain) { brain.onApplyFailed(now, "بعد الانقطاع: لا تغيير على الصورة") }
                     }
                 } else if (absoluteVideo()) {
-                    repairUntilNs = 0L // تأخير صوتنا لا يكفي: لا بد من الصورة
+                    if (small) repairBudgetMs -= a.rawOffsetMs else repairUntilNs = 0L // تأخير صوتنا لا يكفي: لا بد من الصورة
                     var step = DelayPlan.late(a.rawOffsetMs, a.ms, have, prefs.videoDelayMs, true)
                     // تطابق الصورة والصوت معًا: نحسب تأخير صوتنا المتوقع مع تغيير الصورة (فقط حين يكون تأخير الصورة صفرًا،
                     // فالرقم موثوق) ليأتي التعليق صحيحًا من أول مرة، والقياس التالي يصحّح الباقي

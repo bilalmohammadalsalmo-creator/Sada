@@ -1,5 +1,6 @@
 package app.sadasync.control
 
+import app.sadasync.overlay.PanelAccessibilityService
 import android.content.Context
 import android.media.AudioManager
 import android.os.SystemClock
@@ -333,6 +334,7 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
             val port = prefs.adbPortFound
             if (port <= 0) return@withContext VideoDelayResult(false, 0, "نفّذ «طلب وصول الريسيفر» أولًا")
             val steps = ((totalMs + 499) / 500).coerceIn(0, 120) // حتى 60 ث
+            var finalMs = steps * 500
             val relDeltaSteps = if (relativeFrom == null) 0 else (steps - (relativeFrom + 499) / 500).coerceIn(-120, 120)
             try {
                 injectingUntilNs = System.nanoTime() + 60_000_000_000L
@@ -346,20 +348,38 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                     } else {
                     // النسبي الحقيقي: بلا «Set Default»، فالفارق يُضاف على القيمة الموجودة في الريسيفر
                     if (relativeFrom == null) {
-                        keys(183); delay(900)
-                        keys(*IntArray(125) { 21 }); delay(500)     // تصفير (حتى 60 ث)
-                        if (steps > 0) keys(*IntArray(steps) { 22 }) // خطوات 0.5 ث
+                        // نحاول قراءة القيمة الحقيقية من القائمة: ضغطة يمين تُظهر الشريط، ثم نضغط الفرق فقط (ثوانٍ بدل دقائق)
+                        val svc = PanelAccessibilityService.instance
+                        keys(22); delay(600)
+                        var cur = svc?.readVideoDelayMs()
+                        if (cur != null) {
+                            var tries = 0
+                            while (tries < 3) {
+                                val d = steps - (cur!! + 250) / 500
+                                if (d == 0) break
+                                if (d > 0) keys(*IntArray(d) { 22 }) else keys(*IntArray(-d) { 21 })
+                                delay(700 + Math.abs(d) * 15L)
+                                cur = svc?.readVideoDelayMs() ?: break
+                                tries++
+                            }
+                            if (cur != null) finalMs = cur
+                        } else {
+                            // القراءة غير متاحة: الطريقة القديمة (تصفير ثم الرقم)
+                            keys(183); delay(900)
+                            keys(*IntArray(125) { 21 }); delay(500)     // تصفير (حتى 60 ث)
+                            if (steps > 0) keys(*IntArray(steps) { 22 }) // خطوات 0.5 ث
+                        }
                     } else if (relDeltaSteps > 0) keys(*IntArray(relDeltaSteps) { 22 })
                     else if (relDeltaSteps < 0) keys(*IntArray(-relDeltaSteps) { 21 })
-                    delay(900 + (if (relativeFrom == null) steps else Math.abs(relDeltaSteps)) * 15L)
+                    if (relativeFrom != null) delay(900 + Math.abs(relDeltaSteps) * 15L) else delay(300)
                     }
                     keys(23); delay(500)   // موافق: تثبيت الفارق قبل الخروج
                     // القائمة تبقى ظاهرة بعد الموافق وتحتاج رجوعين إضافيين لتُغلق تمامًا
                     repeat(3) { keys(4); delay(350) }
                 }
-                prefs.videoDelayMs = steps * 500
+                prefs.videoDelayMs = finalMs
                 status = Status(Method.ADB, "تحكم عبر ADB المحلي (منفذ $port)")
-                VideoDelayResult(true, steps * 500)
+                VideoDelayResult(true, finalMs)
             } catch (e: Exception) {
                 VideoDelayResult(false, 0, e.message ?: e.javaClass.simpleName)
             } finally {
