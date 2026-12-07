@@ -87,46 +87,6 @@ class PlayerController(
     private val retry = Runnable { reload() }
     private var player: ExoPlayer? = null
 
-    // ---------- مراقبة انجراف الصوتية (وضع آمن: قياس وعرض فقط، لا تعديل) ----------
-    // الانجراف = ما مرّ من وقت الجهاز − ما تقدّم من موقع الصوت. موجب = صوتنا صار متأخرًا بهذا المقدار.
-    private var driftWallNs = 0L
-    private var driftPosMs = 0L
-    @Volatile var driftArmed = false
-        private set
-    @Volatile var driftMs: Int? = null
-        private set
-    private val driftTick = object : Runnable {
-        override fun run() {
-            val p = player
-            if (driftArmed && p != null) {
-                val wall = (System.nanoTime() - driftWallNs) / 1_000_000L
-                val pos = p.currentPosition - driftPosMs
-                driftMs = (wall - pos).toInt()
-            }
-            if (driftArmed) handler.postDelayed(this, 1000)
-        }
-    }
-
-    /** يثبّت نقطة المقارنة عند تثبّت المزامنة. يُهمَل إن لم يكن الصوت شغّالًا فعلًا. */
-    fun armDrift() = onMain {
-        val p = player ?: return@onMain
-        if (!_ui.value.playing || p.playbackState != Player.STATE_READY || !p.isPlaying) return@onMain
-        driftWallNs = System.nanoTime()
-        driftPosMs = p.currentPosition
-        driftMs = 0
-        if (!driftArmed) {
-            driftArmed = true
-            handler.postDelayed(driftTick, 1000)
-        }
-    }
-
-    /** أي قفزة بالموقع (إعادة تحميل، تقديم، تبديل مصدر) تُبطل المقارنة؛ القياس بالميكروفون يعيدها. */
-    fun disarmDrift() {
-        driftArmed = false
-        driftMs = null
-        handler.removeCallbacks(driftTick)
-    }
-
     private val _ui = MutableStateFlow(
         PlayerUi(source = sources.find(prefs.lastSourceId), delayMs = prefs.delayMs, volumePct = prefs.myVolumePct)
     )
@@ -198,14 +158,6 @@ class PlayerController(
                 }
             }
 
-            override fun onPositionDiscontinuity(
-                oldPosition: Player.PositionInfo,
-                newPosition: Player.PositionInfo,
-                reason: Int,
-            ) {
-                disarmDrift()
-            }
-
             override fun onPlayerError(error: PlaybackException) {
                 AppLog.d("player error: ${error.errorCodeName} ${error.message}")
                 // نبقي حالة "يعمل" كي لا تضيع قيمة التأخير، ونعيد تحميل الصوتية نفسها
@@ -235,7 +187,6 @@ class PlayerController(
         val p = player ?: return
         if (!_ui.value.playing || p.mediaItemCount == 0) return
         retries++
-        disarmDrift()
         AppLog.d("reload audio ($retries)")
         p.stop()
         // البث المباشر يرجع لآخر لحظة؛ الملف المسجّل يكمل من مكانه
@@ -257,7 +208,6 @@ class PlayerController(
         handler.removeCallbacks(retry)
         retries = 0
         wasReady = false
-        disarmDrift()
         val p = ensurePlayer()
         AppLog.d("play ${src.name}")
         val silent = src.url == SourceGroups.SILENCE_URL
@@ -278,7 +228,6 @@ class PlayerController(
 
     fun stop() = onMain {
         handler.removeCallbacks(retry)
-        disarmDrift()
         player?.let {
             it.stop()
             it.clearMediaItems()
@@ -321,7 +270,6 @@ class PlayerController(
         val advance = -min(new, 0) - (-min(old, 0))
         val p = player
         if (advance != 0 && p != null) {
-            disarmDrift()
             if (p.isCurrentMediaItemSeekable) {
                 p.seekTo((p.currentPosition + advance).coerceAtLeast(0))
             } else {

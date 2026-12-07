@@ -39,10 +39,7 @@ object DelayPlan {
         val add = paddedMs - maxOf(audioMs, 0)
         val total = (roundUp(base + add)).coerceAtMost(MAX_VIDEO_MS)
         if (total <= base) return Step.Limit
-        // بعد التأخير سيسبق صوتنا القناة بالتجاوز المقصود وفرق التقريب: نعوّضه بتأخير صوتنا فورًا بدل
-        // انتظار قياس كامل ثم تعديل ثم قياس ثانٍ. إن أخطأ الريسيفر في الثواني يلتقطه قياس التحقق.
-        val ahead = ((total - base) - (offsetMs - maxOf(audioMs, 0))).coerceAtLeast(0)
-        return Step.Video(total, minOf(audioMs, 0) + ahead)
+        return Step.Video(total, minOf(audioMs, 0))
     }
 
     /** صوتنا يسبق القناة بمقدار [aheadMs]. */
@@ -50,7 +47,7 @@ object DelayPlan {
         if (videoMs > 0) {
             if (trusted && aheadMs >= REDUCE_MIN_MS) {
                 val reduce = minOf(videoMs, (aheadMs - KEEP_MS) / STEP_MS * STEP_MS)
-                if (reduce >= 2 * STEP_MS) return Step.Video(videoMs - reduce, audioMs + (aheadMs - reduce).coerceAtLeast(0))
+                if (reduce >= 2 * STEP_MS) return Step.Video(videoMs - reduce, audioMs)
             }
             if (!trusted && aheadMs >= LEFTOVER_MIN_MS) return Step.Video(0, audioMs)
         }
