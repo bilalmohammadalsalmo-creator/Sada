@@ -61,6 +61,8 @@ class AutoSyncEngine(
     companion object {
         const val RATE = 16_000
         private const val TICK_MS = 500L
+        /** أقصى تأخير للصورة تضبطه المزامنة التلقائية بنفسها (اليدوي بالأسهم يبقى حتى 60 ث). */
+        private const val AUTO_VIDEO_MAX_MS = 40_000
         private const val STEP_EVERY_TICKS = 2
         private const val MEASURE_LIMIT_NS = 180_000_000_000L
         private const val REPAIR_NS = 600_000_000_000L
@@ -499,7 +501,7 @@ class AutoSyncEngine(
         if (!running) return
         mark("تحميل أو انقطاع في الصوتية")
         if (wasLocked) restartSyncClock() // مزامنة جديدة: العدّاد من الأول
-        if (wasLocked && !afterChannelChange) repairUntilNs = System.nanoTime() + REPAIR_NS
+        if ((wasLocked || (videoTrusted && prefs.videoDelayMs > 0)) && !afterChannelChange) repairUntilNs = System.nanoTime() + REPAIR_NS
         if (measuring && needCalib) restartCalibration()
         allowMeasuring()
         synchronized(brain) { brain.onExternalRestart(System.nanoTime()) }
@@ -694,7 +696,10 @@ class AutoSyncEngine(
                         val predicted = step.videoMs + have - a.rawOffsetMs
                         if (predicted in 0..1200) step = DelayPlan.Step.Video(step.videoMs, predicted)
                     }
-                    if (step is DelayPlan.Step.Video) applyVideo(step)
+                    if (step is DelayPlan.Step.Video && step.videoMs > AUTO_VIDEO_MAX_MS) {
+                        note("تأخير الصورة المطلوب ${step.videoMs / 1000} ث أكبر من الحد التلقائي ${AUTO_VIDEO_MAX_MS / 1000} ث: لم ألمس الصورة")
+                        synchronized(brain) { brain.onApplyFailed(System.nanoTime(), "تأخير الصورة سيتجاوز الحد التلقائي") }
+                    } else if (step is DelayPlan.Step.Video) applyVideo(step)
                     else synchronized(brain) {
                         brain.onApplyFailed(System.nanoTime(), "الفرق أكبر من حد تأخير الصورة في الريسيفر")
                     }
@@ -711,7 +716,8 @@ class AutoSyncEngine(
         val before = prefs.videoDelayMs
         mark("يبدأ ضبط تأخير الصورة")
         // نسبي فقط إن كنا واثقين من قيمة الريسيفر؛ وإلا قيمة مطلقة (تصفير ثم الرقم) فيتطابق ما نعرضه مع الواقع
-        val r = control.setVideoDelay(step.videoMs, relativeFrom = if (videoTrusted) before else null)
+        // دائمًا قيمة مطلقة (Set Default ثم الرقم الكامل): الريسيفر يعود لحالة معروفة، فلا تتراكم الأخطاء أبدًا
+        val r = control.setVideoDelay(step.videoMs, relativeFrom = null)
         if (!r.ok) {
             videoTrusted = false
             synchronized(brain) { brain.onApplyFailed(System.nanoTime(), "تعذّر ضبط تأخير الصورة: ${r.error}") }
