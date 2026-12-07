@@ -181,6 +181,7 @@ class PanelAccessibilityService : AccessibilityService() {
                 val m = Regex("(\\d+(?:\\.\\d+)?)\\s*sec", RegexOption.IGNORE_CASE).find(lines[j]) ?: continue
                 val ms = Math.round(m.groupValues[1].toDouble() * 1000).toInt()
                 menuRead.value = "قرأت من القائمة: ${ms / 1000.0} ث"
+                menuReadOk = true
                 return ms
             }
         }
@@ -484,6 +485,9 @@ class PanelAccessibilityService : AccessibilityService() {
 
         /** آخر قراءة لتأخير الصورة من قائمة الريسيفر (للتشخيص). */
         val menuRead = MutableStateFlow("لم تُقرأ بعد")
+
+        /** صارت قراءة قائمة الريسيفر ممكنة مرة على الأقل على هذا الجهاز. */
+        @Volatile var menuReadOk = false
 
         @Volatile
         var instance: PanelAccessibilityService? = null

@@ -308,6 +308,7 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                     c.setTimeout(30_000)
                     fun keys(vararg k: Int) { c.shell("input keyevent " + k.joinToString(" ")) }
                     keys(222); delay(450); keys(222); delay(1100)
+                    keys(183); delay(900) // الأحمر مرة واحدة يفتح شريط التأخير
                     if (deltaSteps > 0) keys(*IntArray(deltaSteps) { 22 }) else keys(*IntArray(-deltaSteps) { 21 })
                     delay(400 + Math.abs(deltaSteps) * 15L)
                     keys(23); delay(500)
@@ -335,6 +336,7 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
             if (port <= 0) return@withContext VideoDelayResult(false, 0, "نفّذ «طلب وصول الريسيفر» أولًا")
             val steps = ((totalMs + 499) / 500).coerceIn(0, 120) // حتى 60 ث
             var finalMs = steps * 500
+            var menuNotOpen = false
             val from = relativeFrom ?: prefs.videoDelayMs // لا تصفير أبدًا: دائمًا نضيف الفرق فوق الموجود
             val relDeltaSteps = (steps - (from + 499) / 500).coerceIn(-120, 120)
             try {
@@ -347,17 +349,23 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                         // تصفير كامل (إيقاف صدى): الأحمر = «Set Default» ثلاث مرات، تفصل بينها مهلة لانتهاء عجلة القناة
                         repeat(3) { keys(183); delay(1800) }
                     } else {
+                    // الأحمر مرة واحدة يفتح شريط «Video Delay» (بدون تصفير). بدونه تذهب ضغطات اليمين واليسار إلى قائمة الصوتيات ولا يتغيّر شيء
+                    keys(183); delay(900)
                     // إضافة الفرق فقط: ضغطات يمين (زيادة) أو يسار (نقصان) بعدد الخطوات، بدون أي تصفير وبدون أي تصحيح للقيمة الموجودة
                     if (relDeltaSteps > 0) keys(*IntArray(relDeltaSteps) { 22 })
                     else if (relDeltaSteps < 0) keys(*IntArray(-relDeltaSteps) { 21 })
                     delay(900 + Math.abs(relDeltaSteps) * 15L)
-                    // قراءة للعرض فقط (لا نضغط شيئًا بناءً عليها): تُظهر الرقم الحقيقي بالتشخيص
-                    PanelAccessibilityService.instance?.readVideoDelayMs()
+                    // تحقق فقط (لا نضغط شيئًا بناءً عليه): هل القائمة فُتحت فعلًا؟ إن كانت القراءة تعمل على هذا الجهاز ولم نجد القائمة،
+                    // فالضغطات لم تصل: لا نسجّل أي تغيير
+                    val seen = PanelAccessibilityService.instance?.readVideoDelayMs()
+                    if (seen != null) finalMs = seen
+                    else if (PanelAccessibilityService.menuReadOk && relDeltaSteps != 0) menuNotOpen = true
                     }
                     keys(23); delay(500)   // موافق: تثبيت الفارق قبل الخروج
                     // القائمة تبقى ظاهرة بعد الموافق وتحتاج رجوعين إضافيين لتُغلق تمامًا
                     repeat(3) { keys(4); delay(350) }
                 }
+                if (menuNotOpen) return@withContext VideoDelayResult(false, 0, "القائمة لم تُفتح (الضغطات لم تصل)، لم أسجّل أي تغيير")
                 prefs.videoDelayMs = finalMs
                 status = Status(Method.ADB, "تحكم عبر ADB المحلي (منفذ $port)")
                 VideoDelayResult(true, finalMs)
