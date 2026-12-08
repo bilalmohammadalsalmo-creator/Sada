@@ -359,7 +359,8 @@ class AutoSyncEngine(
         // نتيجة مزامنة جديدة: نعود للتوجيه التلقائي (التعليق وحده) حتى لو ضُغط زر الكتم سابقًا
         if (locked && !wasLocked) {
             channelChoice = null
-            mark("✓ تزامن")
+            val totalSec = (System.nanoTime() - marksStartNs) / 1_000_000_000L
+            mark("✓ تزامن مؤكَّد — المجموع $totalSec ث")
             if (lockedAtNs == 0L) lockedAtNs = System.nanoTime()
         }
         wasLocked = locked
@@ -852,6 +853,8 @@ class AutoSyncEngine(
         extendMeasuring()
         synchronized(brain) { brain.onAudioShifted(System.nanoTime()) }
         note(text)
+        // تعديل صغير مضبوط على صوتنا: هو التعديل الأخير فعليًا، والقياس بعده للتأكيد فقط
+        if (kotlin.math.abs(deltaMs) <= 100) mark("✓ التعديل النهائي مطبّق (${deltaMs} م.ث) والتأكيد جارٍ")
     }
 
     private suspend fun pauseVideo(a: SyncBrain.Action.DelayVideo) {
