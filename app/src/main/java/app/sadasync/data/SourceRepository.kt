@@ -16,6 +16,10 @@ class SourceRepository(private val ctx: Context, private val prefs: Prefs) {
     private val _all = MutableStateFlow<List<AudioSource>>(emptyList())
     val all: StateFlow<List<AudioSource>> = _all
 
+    private val _hidden = MutableStateFlow<Set<String>>(emptySet())
+    /** المجموعات المخفية حاليًا. */
+    val hidden: StateFlow<Set<String>> = _hidden
+
     init {
         reload()
     }
@@ -30,10 +34,23 @@ class SourceRepository(private val ctx: Context, private val prefs: Prefs) {
             .ifEmpty { parse(ctx.assets.open("official_sources.json").bufferedReader().use { it.readText() }) }
             .map { it.copy(official = true) }
         // الصوتية الفارغة المدمجة أولًا، ونحذف رابط المثال التجريبي القديم
+        val hiddenNow = prefs.hiddenGroups
+        _hidden.value = hiddenNow
         _all.value = listOf(SourceGroups.silence()) +
-            official.filter { !it.url.contains("example.com") } +
-            bundled() +
-            parse(prefs.userSourcesJson)
+            (official.filter { !it.url.contains("example.com") } +
+                bundled() +
+                parse(prefs.userSourcesJson)).filter { SourceGroups.of(it) !in hiddenNow }
+    }
+
+    /** يخفي مجموعة كاملة من القوائم (لا يحذف الملفات ولا الروابط، ويمكن إظهارها). */
+    fun hideGroup(group: String) {
+        prefs.hiddenGroups = prefs.hiddenGroups + group
+        reload()
+    }
+
+    fun showAllGroups() {
+        prefs.hiddenGroups = emptySet()
+        reload()
     }
 
     /** الصوتيات المدمجة بالتطبيق (assets/bundled_sources.json). */

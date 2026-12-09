@@ -77,6 +77,7 @@ import app.sadasync.App
 import app.sadasync.BuildConfig
 import app.sadasync.data.SupportReporter
 import app.sadasync.epg.TvGuide
+import app.sadasync.data.SourceGroups
 import app.sadasync.overlay.PanelAccessibilityService
 import app.sadasync.data.UpdateChecker
 import app.sadasync.data.UpdateInfo
@@ -397,6 +398,11 @@ private fun SyncCard() {
 
 // ---------------------------------------------------------------- المكتبة
 
+private sealed interface LibEntry {
+    data class Header(val group: String, val count: Int) : LibEntry
+    data class Src(val s: app.sadasync.data.AudioSource) : LibEntry
+}
+
 @Composable
 private fun LibraryTab() {
     val app = App.instance
@@ -424,6 +430,11 @@ private fun LibraryTab() {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvButton("إضافة رابط", primary = true, icon = SadaIcon.Plus) { showAdd = true }
             TvButton("من الفلاشة", icon = SadaIcon.Folder) { picker.launch(arrayOf("*/*")) }
+            val hiddenGroups by app.sources.hidden.collectAsState()
+            if (hiddenGroups.isNotEmpty()) TvButton("إظهار المحذوف (${hiddenGroups.size})", icon = SadaIcon.Refresh) {
+                app.sources.showAllGroups()
+                msg = "أُعيدت كل المجموعات"
+            }
             TvButton("تحديث الرسمية", icon = SadaIcon.Download) {
                 scope.launch { msg = if (app.sources.refreshOfficial()) "تم التحديث" else "تعذّر التحديث" }
             }
@@ -436,8 +447,38 @@ private fun LibraryTab() {
             }
         }
 
+        // مجموعات مرتبة مع عنوان لكل مجموعة وزر حذف (إخفاء) لها
+        val entries = remember(sources) {
+            val out = ArrayList<LibEntry>()
+            sources.firstOrNull { it.id == SourceGroups.SILENCE_ID }?.let { out += LibEntry.Src(it) }
+            val by = sources.filter { it.id != SourceGroups.SILENCE_ID }.groupBy { SourceGroups.of(it) }
+            for (g in SourceGroups.named + SourceGroups.OTHER) {
+                val list = by[g] ?: continue
+                out += LibEntry.Header(g, list.size)
+                list.forEach { out += LibEntry.Src(it) }
+            }
+            out
+        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(sources, key = { it.id }) { s ->
+            items(entries, key = { if (it is LibEntry.Header) "g:${it.group}" else (it as LibEntry.Src).s.id }) { e ->
+                if (e is LibEntry.Header) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            "${e.group} (${e.count})",
+                            fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Gold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TvButton("حذف المجموعة", icon = SadaIcon.Trash) {
+                            app.sources.hideGroup(e.group)
+                            msg = "أُخفيت «${e.group}». تظهر من زر «إظهار المحذوف»"
+                        }
+                    }
+                } else {
+                val s = (e as LibEntry.Src).s
                 val current = ui.source?.id == s.id
                 val playingNow = current && ui.playing
                 Row(
@@ -482,6 +523,7 @@ private fun LibraryTab() {
                         }
                     }
                     if (!s.official && !s.bundled) TvButton("حذف", icon = SadaIcon.Trash) { app.sources.remove(s.id) }
+                }
                 }
             }
         }

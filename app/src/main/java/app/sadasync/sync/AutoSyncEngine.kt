@@ -360,6 +360,7 @@ class AutoSyncEngine(
         if (locked && !wasLocked) {
             channelChoice = null
             val totalSec = (System.nanoTime() - marksStartNs) / 1_000_000_000L
+            softSynced = false
             mark("✓ تزامن مؤكَّد — المجموع $totalSec ث")
             if (lockedAtNs == 0L) lockedAtNs = System.nanoTime()
         }
@@ -665,6 +666,11 @@ class AutoSyncEngine(
     private suspend fun execute(a: SyncBrain.Action) {
         val have = pc.ui.value.delayMs
         val repair = System.nanoTime() < repairUntilNs
+        if (softSynced && (a is SyncBrain.Action.DelayVideo || (a is SyncBrain.Action.DelayAudio && a.ms > 400))) {
+            softSynced = false
+            lockedAtNs = 0L // التأكيد لم ينجح: العدّاد يتابع
+            mark("التأكيد وجد فرقًا أكبر: تعديل إضافي")
+        }
         // فرق صغير بعد الانقطاع (حتى 1.5 ث): نصلحه بالصورة والصوت مباشرة ضمن ميزانية صغيرة، بدل ما نتركه أو نكرر التحديث
         val small = repair && a is SyncBrain.Action.DelayVideo && a.rawOffsetMs <= SMALL_LATE_MS && repairBudgetMs >= a.rawOffsetMs
         when (a) {
@@ -723,6 +729,7 @@ class AutoSyncEngine(
         publish()
         val before = prefs.videoDelayMs
         mark("يبدأ ضبط تأخير الصورة")
+        control.onStage = { stage -> mark(stage) }
         // نسبي فقط إن كنا واثقين من قيمة الريسيفر؛ وإلا قيمة مطلقة (تصفير ثم الرقم) فيتطابق ما نعرضه مع الواقع
         // نسبي عند الثقة بالقيمة (ضغطات الفرق فقط)، ومصحَّح بقراءة الرقم الحقيقي من القائمة. التصفير فقط لأول مرة أو عند الشك
         val r = control.setVideoDelay(step.videoMs, relativeFrom = before)
@@ -854,8 +861,15 @@ class AutoSyncEngine(
         synchronized(brain) { brain.onAudioShifted(System.nanoTime()) }
         note(text)
         // تعديل صغير مضبوط على صوتنا: هو التعديل الأخير فعليًا، والقياس بعده للتأكيد فقط
-        if (kotlin.math.abs(deltaMs) <= 100) mark("✓ التعديل النهائي مطبّق (${deltaMs} م.ث) والتأكيد جارٍ")
+        if (kotlin.math.abs(deltaMs) <= 400) {
+            mark("✓ التعديل النهائي مطبّق (${deltaMs} م.ث) والتأكيد جارٍ")
+            // المزامنة تمّت فعليًا الآن: نوقف العدّاد ونعرض «تمت المزامنة»، والقياس التالي للتأكيد فقط
+            if (lockedAtNs == 0L) { lockedAtNs = System.nanoTime(); softSynced = true }
+        }
     }
+
+    /** أوقفنا العدّاد عند التعديل النهائي، والتأكيد جارٍ. يُلغى إن احتاج القياس التالي تعديلًا كبيرًا. */
+    @Volatile private var softSynced = false
 
     private suspend fun pauseVideo(a: SyncBrain.Action.DelayVideo) {
         publish()

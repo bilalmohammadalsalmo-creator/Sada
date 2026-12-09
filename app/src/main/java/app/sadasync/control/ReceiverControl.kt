@@ -325,6 +325,9 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
         }
     }
 
+    /** يُبلغ المحرك بمراحل ضبط تأخير الصورة ليظهر زمن كل مرحلة بمربع التوقيت. */
+    @Volatile var onStage: ((String) -> Unit)? = null
+
     suspend fun setVideoDelay(totalMs: Int, relativeFrom: Int? = null): VideoDelayResult = vdLock.withLock {
         withContext(Dispatchers.IO) {
             // الطريق المباشر إن نجح اختباره على هذا الجهاز؛ وإلا (أو إن فشل) نرجع للقائمة
@@ -344,7 +347,9 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                 adb.connect(host = prefs.adbHost, port = port, authWaitMs = 8_000).use { c ->
                     c.setTimeout(30_000) // أوامر طويلة: حتى 120 ضغطة
                     fun keys(vararg k: Int) { c.shell("input keyevent " + k.joinToString(" ")) }
+                    onStage?.invoke("اتصال الريسيفر جاهز")
                     keys(222); delay(450); keys(222); delay(1100)
+                    onStage?.invoke("قائمة الصوت مفتوحة")
                     if (relativeFrom == null && totalMs == 0) {
                         // تصفير كامل (إيقاف صدى): الأحمر = «Set Default» ثلاث مرات، تفصل بينها مهلة لانتهاء عجلة القناة
                         repeat(3) { keys(183); delay(1800) }
@@ -358,12 +363,14 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
                     // تحقق فقط (لا نضغط شيئًا بناءً عليه): هل القائمة فُتحت فعلًا؟ إن كانت القراءة تعمل على هذا الجهاز ولم نجد القائمة،
                     // فالضغطات لم تصل: لا نسجّل أي تغيير
                     val seen = PanelAccessibilityService.instance?.readVideoDelayMs()
+                    onStage?.invoke("تمّت ضغطات التأخير")
                     if (seen != null) finalMs = seen
                     else if (PanelAccessibilityService.menuReadOk && relDeltaSteps != 0) menuNotOpen = true
                     }
                     keys(23); delay(500)   // موافق: تثبيت الفارق قبل الخروج
                     // القائمة تبقى ظاهرة بعد الموافق وتحتاج رجوعين إضافيين لتُغلق تمامًا
                     repeat(3) { keys(4); delay(350) }
+                    onStage?.invoke("أُغلقت القائمة")
                 }
                 if (menuNotOpen) return@withContext VideoDelayResult(false, 0, "القائمة لم تُفتح (الضغطات لم تصل)، لم أسجّل أي تغيير")
                 prefs.videoDelayMs = finalMs

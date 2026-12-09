@@ -55,6 +55,11 @@ class Prefs(ctx: Context) {
         get() = sp.getString("anis_token", "") ?: ""
         set(v) = sp.edit().putString("anis_token", v.trim()).apply()
 
+    /** مجموعات صوتيات أخفاها المستخدم (لا يُحذف شيء فعليًا؛ يمكن إظهارها من المكتبة). */
+    var hiddenGroups: Set<String>
+        get() = (sp.getString("hidden_groups", "") ?: "").split("|").filter { it.isNotEmpty() }.toSet()
+        set(v) = sp.edit().putString("hidden_groups", v.joinToString("|")).apply()
+
     var userSourcesJson: String
         get() = sp.getString("user_sources", "[]") ?: "[]"
         set(v) = sp.edit().putString("user_sources", v).apply()
