@@ -421,7 +421,17 @@ class AutoSyncEngine(
     // ------------------------------------------------------------ تحكم
 
     /** يشغّل المزامنة المستمرة (ويحفظ التفضيل). آمن للاستدعاء المتكرر. */
+    /** تشغيل جديد أو إيقاف أو «مزامنة الآن»: ليست انقطاعًا، فتُمحى حالة «ما بعد الانقطاع». */
+    private fun resetRepairState() {
+        wasLocked = false
+        repairUntilNs = 0L
+        repairRefreshes = 0
+        repairBudgetMs = REPAIR_BUDGET_MS
+        softSynced = false
+    }
+
     fun start() {
+        if (!running) resetRepairState()
         prefs.autoSyncEnabled = true
         _ui.value = _ui.value.copy(enabled = true)
         if (running) return
@@ -470,6 +480,7 @@ class AutoSyncEngine(
      * حين تشغّل الصوتية ثانية.
      */
     fun fullStop() {
+        resetRepairState()
         releaseForStudy()
         voiceHeldByApp = false
         afterChannelChange = false
@@ -483,6 +494,7 @@ class AutoSyncEngine(
 
     /** يبدأ القياس من الصفر (زر "مزامنة الآن"). */
     fun resync() {
+        resetRepairState()
         mark("ضغطت مزامنة الآن", restart = true)
         needCalib = prefs.outputLatencyMs == 0 // القيمة المحفوظة تكفي: المعايرة وحدها تأخذ 7 ثوانٍ فأكثر
         synchronized(this) { channelChoice = null }
@@ -688,20 +700,22 @@ class AutoSyncEngine(
                 } else if (repair && have > 0) {
                     // بعد انقطاع الصوتية: نقلّل ما نستطيع من تأخير صوتنا ولا نلمس الصورة
                     applyAudioDelta(-have, "الصوتية عادت متأخرة: صوتك صار بلا تأخير")
-                } else if (repair && !small) {
-                    // بعد انقطاع الصوتية لا نلمس الصورة أبدًا: نحدّث الصوتية تلقائيًا (كما لو ضغطت التحديث بنفسك) ثم نقيس
+                } else if (repair && !small && repairRefreshes < 3) {
+                    // بعد انقطاع الصوتية نجرّب أولًا التحديث التلقائي للصوتية (كما لو ضغطت التحديث بنفسك) دون لمس الصورة
                     val now = System.nanoTime()
-                    if (repairRefreshes < 3 && now - lastRepairRefreshNs > 6_000_000_000L) {
+                    if (now - lastRepairRefreshNs > 6_000_000_000L) {
                         repairRefreshes++
                         lastRepairRefreshNs = now
                         note("الصوتية عادت متأخرة ${a.rawOffsetMs} م.ث: تحديث تلقائي للصوتية ($repairRefreshes/3)")
                         mark("تحديث تلقائي للصوتية ($repairRefreshes/3)")
                         pc.refresh()
                     } else {
-                        note("الصوتية متأخرة ${a.rawOffsetMs} م.ث بعد الانقطاع: لم ألمس الصورة، حدّث الصوتية يدويًا")
-                        synchronized(brain) { brain.onApplyFailed(now, "بعد الانقطاع: لا تغيير على الصورة") }
+                        // ننتظر نتيجة التحديث السابق قبل أي قرار
+                        synchronized(brain) { brain.onApplyFailed(now, "ينتظر نتيجة تحديث الصوتية") }
                     }
                 } else if (absoluteVideo()) {
+                    // وصلنا هنا بعد 3 تحديثات والفرق ثابت: هو الفرق الحقيقي لا أثر انقطاع، فنضبط الصورة (بحد 40 ث)
+                    if (repair && !small) mark("الفرق ثابت بعد 3 تحديثات: ضبط الصورة")
                     if (small) repairBudgetMs -= a.rawOffsetMs else repairUntilNs = 0L // تأخير صوتنا لا يكفي: لا بد من الصورة
                     var step = DelayPlan.late(a.rawOffsetMs, a.ms, have, prefs.videoDelayMs, true)
                     // تطابق الصورة والصوت معًا: نحسب تأخير صوتنا المتوقع مع تغيير الصورة (فقط حين يكون تأخير الصورة صفرًا،
