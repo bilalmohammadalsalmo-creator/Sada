@@ -669,6 +669,8 @@ private fun SettingsTab() {
             prefs.captureFromMic = it
         }
 
+        SubsSettings()
+
         SectionLabel("التحكم بالريسيفر (تأخير الصورة)")
         val modeName = when (mode) {
             Prefs.CONTROL_ROOT -> "root"
@@ -1078,5 +1080,43 @@ private fun SupportTab() {
         }
         if (msg.isNotEmpty()) Text(msg, color = Accent, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+
+// ---------------------------------------------------------------- الترجمة
+
+@Composable
+private fun SubsSettings() {
+    val subs = App.instance.subs
+    val ui by subs.ui.collectAsState()
+    val url by subs.configUrl.collectAsState()
+    var on by remember { mutableStateOf(subs.prefs.enabled) }
+    var off by remember { mutableIntStateOf(subs.prefs.offsetMs) }
+    var tick by remember { mutableIntStateOf(0) }
+
+    SectionLabel("ترجمة الأفلام والمسلسلات")
+    ToggleRow("تفعيل الترجمة التلقائية", on, "تقرأ البرنامج من الـEPG وتعرض ترجمة عربية فوق القناة") {
+        on = it
+        if (it) subs.start() else subs.stop()
+    }
+    // tick يعيد قراءة حالة المفاتيح بعد الحفظ من الموبايل
+    Text("SubDL: ${subs.prefs.mask(subs.prefs.subdlKey)}   ·   Gemini: ${subs.prefs.mask(subs.prefs.geminiKey)}   ", color = Muted, fontSize = 17.sp)
+    if (ui.title.isNotEmpty()) Text(ui.title, color = Gold, fontSize = 18.sp)
+    Text(ui.status + if (ui.cues > 0) "  ·  ${ui.translated}/${ui.cues}" else "", color = if (ui.locked) Good else TextMain, fontSize = 18.sp)
+    TvButton(if (url == null) "إدخال المفاتيح من الموبايل" else "إغلاق صفحة الإعداد", primary = url == null) {
+        if (url == null) subs.openConfig() else subs.closeConfig()
+        tick++
+    }
+    url?.let {
+        Text("افتح هذا الرابط من موبايل على نفس الشبكة (أو امسح الرمز):", color = Muted, fontSize = 17.sp)
+        Text(it, color = Accent, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        QrCode(it)
+    }
+    Text("الإزاحة اليدوية: " + String.format(java.util.Locale.US, "%+.1f ث", off / 1000.0) + "  (موجب = تتأخر الترجمة)", color = Muted, fontSize = 17.sp)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        TvButton("−0.5 ث") { subs.nudge(-500); off = subs.prefs.offsetMs }
+        TvButton("+0.5 ث") { subs.nudge(500); off = subs.prefs.offsetMs }
+        TvButton("تصفير") { subs.prefs.offsetMs = 0; off = 0 }
     }
 }

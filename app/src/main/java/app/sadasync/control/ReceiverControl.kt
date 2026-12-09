@@ -579,7 +579,7 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
     }
 
     /** أمر shell واحد عبر ADB المحلي. null إن تعذّر الاتصال. */
-    private fun adbShellOnce(cmd: String, timeoutMs: Long): String? {
+    fun adbShellOnce(cmd: String, timeoutMs: Long): String? {
         val port = prefs.adbPortFound
         if (port <= 0) return null
         return try {

@@ -129,7 +129,12 @@ class PanelAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(badgeTick)
         handler.post(badgeTick)
         instance = this
+        subtitles = SubtitleOverlay(this, wm)
+        if (App.instance.subs.prefs.enabled) App.instance.subs.start()
     }
+
+    /** نافذة الترجمة (تُرسم عبر خدمة الوصول). */
+    @Volatile var subtitles: SubtitleOverlay? = null
 
     private var lastBannerParse = 0L
 
@@ -193,6 +198,7 @@ class PanelAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        subtitles?.destroy(); subtitles = null
         handler.removeCallbacks(badgeTick)
         badge?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         badge = null

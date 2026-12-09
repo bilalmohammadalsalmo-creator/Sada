@@ -18,6 +18,8 @@ class App : Application() {
         private set
     lateinit var study: AppStudy
         private set
+    lateinit var subs: app.sadasync.subs.SubsEngine
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -27,6 +29,7 @@ class App : Application() {
         player = PlayerController(this, prefs, sources)
         autoSync = AutoSyncEngine(this, player, prefs)
         study = AppStudy(this)
+        subs = app.sadasync.subs.SubsEngine(this)
         app.sadasync.control.ReceiverDelayReport.register(this)
         app.sadasync.epg.TvGuide.start(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO))
     }
