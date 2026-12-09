@@ -253,7 +253,10 @@ class SyncBrain(var cfg: Config = Config()) {
         checks++
         if (lag != null && z >= cfg.weakZ) {
             val prev = candidate
-            if (prev != null && abs(lag - prev) <= SAME_LAG) {
+            // فرق كبير (أكبر من 1.5 ث) سيُعالَج بتأخير الصورة بخطوات 0.5 ث، ثم يصحَّح الباقي بقياس لاحق: يكفي تقارب القياسين
+            // بحدود 60 م.ث لنقبل التأكيد. التشدد 8 م.ث يُبقي «يتأكد…» ثوانيَ طويلة لأن القمة تتحرك بين النوافذ
+            val tolLag = if (prev != null && abs(toOffset(prev)) > SINGLE_MAX_MS) SAME_LAG_COARSE else SAME_LAG
+            if (prev != null && abs(lag - prev) <= tolLag) {
                 streak++
             } else {
                 streak = 1
@@ -321,6 +324,9 @@ class SyncBrain(var cfg: Config = Config()) {
     private companion object {
         /** قياسان يُعدّان متطابقين إذا اختلفا بأقل من 8 مللي ثانية. */
         const val SAME_LAG = 64
+
+        /** للفروق الكبيرة: 60 م.ث (480 عينة عند 8000 هرتز). */
+        const val SAME_LAG_COARSE = 480
 
         /** أكبر تعديل يُنفَّذ بقياس واحد؛ الأكبر منه قد يغيّر تأخير الصورة فيحتاج تأكيدًا. */
         const val SINGLE_MAX_MS = 1_500
