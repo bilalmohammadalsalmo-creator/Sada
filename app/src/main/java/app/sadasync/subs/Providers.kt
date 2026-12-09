@@ -43,7 +43,7 @@ object Net {
 }
 
 /** نتيجة بحث ترجمة واحدة. */
-class SubHit(val url: String, val release: String, val lang: String, val season: Int?, val episode: Int?)
+class SubHit(val url: String, val release: String, val lang: String, val season: Int?, val episode: Int?, val author: String = "")
 
 /** SubDL: البحث والتنزيل. أسماء حقول الرد مأخوذة من التوثيق بتساهل، ويُسجَّل الرد الخام للتشخيص. */
 class SubDl(private val apiKey: String) {
@@ -62,6 +62,16 @@ class SubDl(private val apiKey: String) {
             return sb.toString()
         }
 
+        private val names = mapOf(
+            "arabic" to "ar", "english" to "en", "turkish" to "tr", "french" to "fr",
+            "spanish" to "es", "german" to "de", "italian" to "it", "portuguese" to "pt", "russian" to "ru",
+        )
+
+        fun normLang(s: String): String {
+            val t = s.trim().lowercase()
+            return if (t.length <= 3) t.take(2) else names[t] ?: t.take(2)
+        }
+
         fun parseHits(json: String): List<SubHit> {
             val root = MiniJson.parse(json).obj() ?: return emptyList()
             if (root["status"] == false) return emptyList()
@@ -69,8 +79,9 @@ class SubDl(private val apiKey: String) {
             for (e in root["subtitles"].arr().orEmpty()) {
                 val o = e.obj() ?: continue
                 val url = o["url"].str() ?: continue
-                val lang = (o["lang"].str() ?: o["language"].str() ?: "").lowercase()
-                out.add(SubHit(url, o["release_name"].str() ?: o["name"].str() ?: "", lang, o["season"].int(), o["episode"].int()))
+                // الرد الحقيقي: language = رمز («AR»)، lang = اسم كامل («Arabic»)؛ نعتمد الرمز
+                val lang = normLang(o["language"].str() ?: o["lang"].str() ?: "")
+                out.add(SubHit(url, o["release_name"].str() ?: o["name"].str() ?: "", lang, o["season"].int(), o["episode"].int(), o["author"].str() ?: ""))
             }
             return out
         }
@@ -86,7 +97,9 @@ class SubDl(private val apiKey: String) {
 
     /** ينزّل الـ zip ويعيد أول ملف .srt فيه كنص (بعد فك الترميز). */
     fun download(hit: SubHit): String {
-        val path = if (hit.url.startsWith("http")) hit.url else DL + (if (hit.url.startsWith("/")) "" else "/") + hit.url
+        // الرابط في الرد يحمل ?api_key=… ونحذفه: التنزيل لا يحتاجه ولا نريد المفتاح في أي سجل
+        val clean = hit.url.substringBefore('?')
+        val path = if (clean.startsWith("http")) clean else DL + (if (clean.startsWith("/")) "" else "/") + clean
         val bytes = Net.request(path, timeoutMs = 30_000)
         return unzipSrt(bytes, hit.lang)
     }
@@ -119,7 +132,8 @@ object HitPicker {
             !g.isSeries || ((g.season == null || h.season == null || h.season == g.season) &&
                 (g.episode == null || h.episode == null || h.episode == g.episode))
         }
-        return ok.minWithOrNull(compareBy({ rank(it.lang) }, { it.release.length }))
+        // ترجمة بشرية قبل ترجمة «SUBDL AI» الآلية بنفس اللغة
+        return ok.minWithOrNull(compareBy({ rank(it.lang) }, { if (it.author.equals("SUBDL AI", true)) 1 else 0 }, { it.release.length }))
     }
 }
 

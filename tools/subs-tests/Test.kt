@@ -45,6 +45,11 @@ fun main() {
     val hits = SubDl.parseHits(resp)
     check("subdl parse", hits.size == 2 && hits[1].lang == "ar")
     check("pick arabic first", HitPicker.pick(hits, Guess("Fight Club", 1999, null, null))?.lang == "ar")
+    // رد حقيقي من SubDL (المفتاح مستبدل بـ KEY)
+    val real = SubDl.parseHits(java.io.File("fixtures/subdl_fightclub.json").readText())
+    check("real parse", real.size == 10 && real.all { it.lang == "ar" } && real.none { it.url.isEmpty() }, real.map { it.lang }.toString())
+    check("real pick human", HitPicker.pick(real, Guess("Fight Club", 1999, null, null))?.author != "SUBDL AI", HitPicker.pick(real, Guess("Fight Club", 1999, null, null))?.author ?: "")
+    check("normLang", listOf("Turkish", "TR", "spanish", "German", "arabic", "EN").map { SubDl.normLang(it) } == listOf("tr", "tr", "es", "de", "ar", "en"))
     val zb = ByteArrayOutputStream(); ZipOutputStream(zb).use { z -> z.putNextEntry(ZipEntry("a.nfo")); z.write(1); z.closeEntry(); z.putNextEntry(ZipEntry("Movie.srt")); z.write(srt.toByteArray()); z.closeEntry() }
     check("unzip srt", Srt.parse(SubDl("k").unzipSrt(zb.toByteArray(), "en")).size == 2)
 
