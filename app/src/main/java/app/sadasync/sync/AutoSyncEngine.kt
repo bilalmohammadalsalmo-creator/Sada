@@ -228,6 +228,7 @@ class AutoSyncEngine(
         }
     }
     private var lastChecks = 0
+    private var applyingSinceNs = 0L
 
     /** يسجل حدثًا في توقيت المزامنة؛ [restart] يبدأ العدّ من الصفر. */
     private fun mark(text: String, restart: Boolean = false) = synchronized(marks) {
@@ -650,6 +651,18 @@ class AutoSyncEngine(
                 if (usingEcho && !measuring && actions.isNotEmpty()) brain.reset(System.nanoTime())
                 else for (a in actions) execute(a)
             }
+            // حارس: حالة «يعدّل» بلا تنفيذ أكثر من 20 ث = تجمّد (والتعليق صامت أثناء القياس): نعيد البحث
+            if (brain.info.phase == SyncBrain.Phase.APPLYING) {
+                val nowW = System.nanoTime()
+                val since = applyingSinceNs
+                if (since == 0L) applyingSinceNs = nowW
+                else if (nowW - since > 20_000_000_000L) {
+                    applyingSinceNs = 0L
+                    mark("أعاد المحاولة بعد تجمّد")
+                    detail("حارس: بقي بحالة (يعدّل) أكثر من 20 ث بلا تنفيذ، أعاد البحث")
+                    synchronized(brain) { brain.unstick(nowW) }
+                }
+            } else applyingSinceNs = 0L
             watchDrift()
             publish()
         }
@@ -748,7 +761,10 @@ class AutoSyncEngine(
                         lastRepairRefreshNs = now
                         note("الصوتية عادت متأخرة ${a.rawOffsetMs} م.ث: تحديث تلقائي للصوتية ($repairRefreshes/3)")
                         mark("تحديث تلقائي للصوتية ($repairRefreshes/3)")
+                        detail("تحديث تلقائي ($repairRefreshes/3): الفرق ${a.rawOffsetMs} م.ث")
                         pc.refresh()
+                        // الدماغ بحالة «يعدّل»: لولا هذا السطر يتجاهل كل القياسات التالية ويتجمّد بلا نهاية
+                        synchronized(brain) { brain.onAudioShifted(System.nanoTime()) }
                     } else {
                         // ننتظر نتيجة التحديث السابق قبل أي قرار
                         synchronized(brain) { brain.onApplyFailed(now, "ينتظر نتيجة تحديث الصوتية") }

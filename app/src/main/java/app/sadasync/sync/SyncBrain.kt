@@ -185,6 +185,14 @@ class SyncBrain(var cfg: Config = Config()) {
         set(Phase.SEARCHING, reason)
     }
 
+    /** بقينا بحالة «يعدّل» ولم يُنفَّذ شيء (مثلًا بعد تحديث الصوتية): نعود للبحث من جديد بدل أن نتجمّد. */
+    @Synchronized
+    fun unstick(nowNs: Long) {
+        clearEvidence()
+        lastCheckNs = null
+        set(Phase.SEARCHING, "أعاد المحاولة…", range = 0)
+    }
+
     private fun invalidateChannel(nowNs: Long) {
         chanValidFrom = nowNs
         clearEvidence()
