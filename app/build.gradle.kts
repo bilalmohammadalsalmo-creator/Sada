@@ -30,7 +30,10 @@ android {
         buildConfigField("String", "SUPPORT_WHATSAPP", "\"https://wa.me/962782154659\"")
         buildConfigField("String", "SUPPORT_TELEGRAM", "\"https://t.me/BilalAlsalmo\"")
         // بلاغات الدعم تصل إلى تيليغرام عبر بوت: ضع هنا توكن البوت ورقم المحادثة (انظر الشرح). اتركهما فارغين لتعطيل الإرسال.
-        buildConfigField("String", "TG_BOT_TOKEN", "\"9245294979:AAFMJu3obXbsVI38Bq810PMTGiYzny3Cgyo\"")
+        // التوكن لا يُكتب في الكود (المستودع عام): يأتي من سر GitHub باسم TG_BOT_TOKEN، أو من gradle.properties المحلي.
+        // إن كان فارغًا يتعطل إرسال البلاغات بصمت.
+        val tgToken = System.getenv("TG_BOT_TOKEN") ?: (project.findProperty("TG_BOT_TOKEN") as String?) ?: ""
+        buildConfigField("String", "TG_BOT_TOKEN", "\"$tgToken\"")
         buildConfigField("String", "TG_CHAT_ID", "\"1797006796\"")
         buildConfigField("String", "SUPPORT_PHONE", "\"+962 78 215 4659\"")
     }
