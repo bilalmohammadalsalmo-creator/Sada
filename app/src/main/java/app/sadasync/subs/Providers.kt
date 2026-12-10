@@ -95,13 +95,25 @@ class SubDl(private val apiKey: String) {
         return parseHits(raw)
     }
 
-    /** ينزّل الـ zip ويعيد أول ملف .srt فيه كنص (بعد فك الترميز). */
+    /**
+     * ينزّل الـ zip ويعيد أول ملف .srt فيه كنص. الرابط في الرد يحمل ?api_key=… فنجرّبه كما هو أولًا،
+     * وإن رُفض (401/403) نجرّب بدونه. المفتاح لا يُسجَّل في أي مكان.
+     */
     fun download(hit: SubHit): String {
-        // الرابط في الرد يحمل ?api_key=… ونحذفه: التنزيل لا يحتاجه ولا نريد المفتاح في أي سجل
-        val clean = hit.url.substringBefore('?')
-        val path = if (clean.startsWith("http")) clean else DL + (if (clean.startsWith("/")) "" else "/") + clean
-        val bytes = Net.request(path, timeoutMs = 30_000)
-        return unzipSrt(bytes, hit.lang)
+        val raw = hit.url
+        val base = if (raw.startsWith("http")) raw else DL + (if (raw.startsWith("/")) "" else "/") + raw
+        val noKey = base.substringBefore('?')
+        val withKey = if (base.contains("api_key=")) base else noKey + "?api_key=" + Net.enc(apiKey)
+        var last: Net.HttpError? = null
+        for (u in listOf(withKey, noKey)) {
+            try {
+                return unzipSrt(Net.request(u, timeoutMs = 30_000), hit.lang)
+            } catch (e: Net.HttpError) {
+                last = e
+                if (e.code != 401 && e.code != 403) throw e
+            }
+        }
+        throw last!!
     }
 
     fun unzipSrt(zip: ByteArray, lang: String): String {

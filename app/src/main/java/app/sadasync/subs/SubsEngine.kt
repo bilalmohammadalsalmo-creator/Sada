@@ -178,10 +178,18 @@ class SubsEngine(private val app: App) {
         }
     }
 
-    private fun errText(e: Exception): String = when {
-        e is Net.HttpError && (e.code == 401 || e.code == 403) -> "مفتاح مرفوض (${e.code}). تحقق من المفاتيح"
-        e is Net.HttpError && e.code == 429 -> "تجاوزت حد الاستخدام المجاني. أعد المحاولة لاحقًا"
-        else -> "خطأ: ${e.message?.take(80)}"
+    private class StepError(val step: String, cause: Exception) : Exception(cause.message, cause)
+
+    private inline fun <T> at(step: String, f: () -> T): T =
+        try { f() } catch (e: Net.HttpError) { throw StepError(step, e) }
+
+    private fun errText(e: Exception): String {
+        if (e is StepError) return "[${e.step}] " + errText(e.cause as? Exception ?: e)
+        return when {
+            e is Net.HttpError && (e.code == 401 || e.code == 403) -> "رُفض الطلب (${e.code}): ${e.message?.substringAfter(' ')?.substringAfter(' ')?.take(60)}"
+            e is Net.HttpError && e.code == 429 -> "تجاوزت حد الاستخدام المجاني. أعد المحاولة لاحقًا"
+            else -> "خطأ: ${e.message?.take(80)}"
+        }
     }
 
     // ------------------------------------------------------------------ جلب الترجمة وترجمتها
@@ -190,28 +198,47 @@ class SubsEngine(private val app: App) {
         var g = s.guess
         val gem = Gemini(prefs.geminiKey, prefs.geminiModel)
         val sd = SubDl(prefs.subdlKey)
-        // 1) العنوان الأصلي: العناوين العربية لا تُبحث مباشرة بل نحوّلها لاسمها العالمي
-        if (!g.hasLatin) {
+        // 1) العناوين غير اللاتينية لا تُبحث مباشرة: نحوّلها لاسمها العالمي بـ Gemini
+        var resolved = false
+        suspend fun resolve(from: Guess): Guess? {
             status("يتعرف على العنوان…")
-            val r = try { gem.resolveTitle(g, now.channel) } catch (e: Net.HttpError) { throw e } catch (e: Exception) { null }
-            if (r == null) { status("لم أتعرف عليه كفيلم أو مسلسل: ${g.name}"); return }
-            g = r
+            resolved = true
+            return try { at("Gemini: العنوان") { gem.resolveTitle(from, now.channel) } } catch (e: StepError) { throw e } catch (e: Exception) { null }
         }
-        val key = g.key()
-        // 2) مخزّن سابقًا؟
+        if (!g.hasLatin) {
+            g = resolve(g) ?: run { status("لم أتعرف عليه كفيلم أو مسلسل: ${g.name}"); return }
+        }
+
+        fun findHit(x: Guess): SubHit? {
+            status("يبحث عن ترجمة: ${x.name}")
+            var hits = at("SubDL: بحث") { sd.search(x, "AR") }
+            if (hits.isEmpty()) hits = at("SubDL: بحث") { sd.search(x, "EN,TR,FR,ES,DE,IT") }
+            // السنة من الـEPG قد لا تطابق سنة قاعدة SubDL: نعيد بلا سنة
+            if (hits.isEmpty() && x.year != null) hits = at("SubDL: بحث") { sd.search(x.copy(year = null), "AR,EN,TR,FR,ES,DE,IT") }
+            return HitPicker.pick(hits, x)
+        }
+
+        var key = g.key()
         var cached = store.load(key)
         if (cached == null) {
-            status("يبحث عن ترجمة: ${g.name}")
-            var hits = sd.search(g, "AR")
-            if (hits.isEmpty()) hits = sd.search(g, "EN,TR,FR,ES,DE,IT")
-            val hit = HitPicker.pick(hits, g)
-            if (hit == null) { status("لا توجد ترجمة جاهزة لـ ${g.name} (الترجمة الحية غير مفعّلة بعد)"); return }
-            status("ينزّل الترجمة (${hit.lang})…")
-            val cues = Srt.parse(sd.download(hit))
-            if (cues.size < 50) { status("ملف الترجمة ناقص"); return }
-            store.saveOriginal(key, hit.lang, cues)
-            if (hit.lang.startsWith("ar")) store.markDone(key, "ar")
-            cached = store.load(key)
+            var hit = findHit(g)
+            // الـEPG قد يعطي عنوانًا محليًا/حرفيًا لا تعرفه SubDL: نسأل Gemini عن اسمه الأصلي ونعيد
+            if (hit == null && !resolved) {
+                val r = resolve(g)
+                if (r != null && r.key() != g.key()) {
+                    g = r; key = g.key(); cached = store.load(key)
+                    if (cached == null) hit = findHit(g)
+                }
+            }
+            if (cached == null) {
+                if (hit == null) { status("لا توجد ترجمة جاهزة لـ ${g.name} (الترجمة الحية غير مفعّلة بعد)"); return }
+                status("ينزّل الترجمة (${hit.lang})…")
+                val cues = Srt.parse(at("SubDL: تنزيل") { sd.download(hit) })
+                if (cues.size < 50) { status("ملف الترجمة ناقص"); return }
+                store.saveOriginal(key, hit.lang, cues)
+                if (hit.lang.startsWith("ar")) store.markDone(key, "ar")
+                cached = store.load(key)
+            }
         }
         val e = cached ?: run { status("تعذّر حفظ الترجمة"); return }
         s.lang = e.lang
@@ -231,7 +258,7 @@ class SubsEngine(private val app: App) {
             val to = minOf(from + per, e.cues.size)
             if ((from until to).all { s.tr[it] != null }) continue
             val ctxLines = (maxOf(0, from - 4) until from).mapNotNull { s.tr[it] }
-            val out = gem.translate("Arabic (Modern Standard, natural spoken dialogue)", ctxLines, (from until to).map { e.cues[it].text })
+            val out = at("Gemini: ترجمة") { gem.translate("Arabic (Modern Standard, natural spoken dialogue)", ctxLines, (from until to).map { e.cues[it].text }) }
             val fixed = out.mapIndexed { i, t -> t.ifBlank { e.cues[from + i].text } }
             for (i in fixed.indices) s.tr[from + i] = fixed[i]
             store.appendTranslated(key, from, fixed)
