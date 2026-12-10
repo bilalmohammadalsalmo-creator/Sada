@@ -43,6 +43,8 @@ data class EngineUi(
     val actionsCount: Int = 0,
     /** أين ذهب وقت آخر مزامنة: حدث في كل سطر مع الثانية التي وقع فيها. */
     val timing: String = "",
+    /** تقرير مفصّل لآخر مزامنة: كل قياس وكل قرار وكل تعديل مع الأرقام. */
+    val report: String = "",
 )
 
 /**
@@ -232,6 +234,8 @@ class AutoSyncEngine(
         val now = System.nanoTime()
         if (restart) {
             marks.clear()
+            synchronized(details) { details.clear() }
+            awaitingResidual = false
             marksStartNs = now
             lockedAtNs = 0L
         }
@@ -241,6 +245,24 @@ class AutoSyncEngine(
         if (marks.size > 18) marks.removeAt(0)
         AppLog.d("timing ${marks.last().first}s $text")
     }
+
+    // ---- تقرير مفصّل (للتشخيص): كل قياس وقرار وتعديل بأرقامه، حتى نعرف خطأ الريسيفر وأين يضيع الوقت
+    private val details = ArrayList<String>()
+
+    private fun detail(text: String) {
+        val t = (System.nanoTime() - marksStartNs) / 100_000_000L / 10.0
+        synchronized(details) {
+            details.add(String.format(java.util.Locale.US, "%5.1f ث  %s", t, text))
+            if (details.size > 120) details.removeAt(0)
+        }
+        AppLog.d("detail $text")
+    }
+
+    private fun reportText() = synchronized(details) { details.takeLast(32).joinToString("\n") }
+
+    /** بعد أول تعديل للصورة: ننتظر أول قياس مؤكَّد لنسجّل الباقي (= خطأ الريسيفر عمّا طلبناه). */
+    @Volatile private var awaitingResidual = false
+    @Volatile private var residualNote = ""
 
     private fun timingText() = synchronized(marks) { marks.joinToString("\n") { "ثانية ${it.first}: ${it.second}" } }
 
@@ -362,6 +384,7 @@ class AutoSyncEngine(
             val totalSec = (System.nanoTime() - marksStartNs) / 1_000_000_000L
             softSynced = false
             mark("✓ تزامن مؤكَّد — المجموع $totalSec ث")
+            detail("✓ مؤكَّد: فرق نهائي ${brain.info.offsetMs} م.ث | صوتك ${pc.ui.value.delayMs} م.ث | صورة ${prefs.videoDelayMs} م.ث | المجموع $totalSec ث")
             if (lockedAtNs == 0L) lockedAtNs = System.nanoTime()
         }
         wasLocked = locked
@@ -604,12 +627,24 @@ class AutoSyncEngine(
                 calibrationStep()
             } else if (tick % STEP_EVERY_TICKS == 0 && (!usingEcho || measuring)) {
                 brain.latencyMs = if (usingEcho) prefs.outputLatencyMs else 0
-                val actions = brain.step(System.nanoTime(), chanPcm, pc.refPcm)
+                // المطابقة (FFT) ثقيلة: بأولوية خلفية حتى لا تبطئ الواجهة وصوت التشغيل
+                val oldPrio = android.os.Process.getThreadPriority(0)
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                val actions = try { brain.step(System.nanoTime(), chanPcm, pc.refPcm) }
+                finally { android.os.Process.setThreadPriority(oldPrio) }
                 val b = brain.info
                 if (b.checks != lastChecks) {
                     lastChecks = b.checks
                     // سطر واحد لكل مجموعة قياسات، حتى لا تزيح بقية الأحداث
                     if (b.checks > 0) mark(if (b.offsetMs == null && b.peakLagMs == null) "يقيس ولا يجد تطابقًا" else "يقيس")
+                    if (b.checks > 0) detail(String.format(java.util.Locale.US,
+                        "قياس %d: قمة %s م.ث | وضوح z=%.1f | مدى بحث %d ث | %s",
+                        b.checks, b.peakLagMs?.toString() ?: "—", b.z, b.rangeSec, b.text))
+                }
+                // أول قياس مؤكَّد بعد تعديل الصورة: الباقي = ما أخطأ به الريسيفر (للتعلّم لاحقًا)
+                if (awaitingResidual && (actions.isNotEmpty() || b.phase == SyncBrain.Phase.LOCKED) && b.offsetMs != null) {
+                    awaitingResidual = false
+                    detail("◄ الباقي بعد تعديل الصورة: ${b.offsetMs} م.ث (موجب = صوتك لسا متأخر، سالب = سبق). $residualNote")
                 }
                 // قد يكون المستخدم انتقل للمزامنة اليدوية أثناء الحساب: لا ننفّذ شيئًا عندها
                 if (usingEcho && !measuring && actions.isNotEmpty()) brain.reset(System.nanoTime())
@@ -660,6 +695,7 @@ class AutoSyncEngine(
             lastAction = lastAction,
             actionsCount = actionsCount,
             timing = timingText(),
+            report = reportText(),
         )
     }
 
@@ -678,6 +714,10 @@ class AutoSyncEngine(
     private suspend fun execute(a: SyncBrain.Action) {
         val have = pc.ui.value.delayMs
         val repair = System.nanoTime() < repairUntilNs
+        detail("قرار: ${when (a) {
+            is SyncBrain.Action.DelayVideo -> "فرق موجب ${a.rawOffsetMs} م.ث (صوتك متأخر)"
+            is SyncBrain.Action.DelayAudio -> "فرق سالب ${a.ms} م.ث (صوتك سابق)"
+        }} | تأخير صوتك الحالي $have | تأخير الصورة المسجَّل ${prefs.videoDelayMs} | وضع إصلاح بعد انقطاع: $repair")
         if (softSynced && (a is SyncBrain.Action.DelayVideo || (a is SyncBrain.Action.DelayAudio && a.ms > 400))) {
             softSynced = false
             lockedAtNs = 0L // التأكيد لم ينجح: العدّاد يتابع
@@ -724,6 +764,11 @@ class AutoSyncEngine(
                         val predicted = step.videoMs + have - a.rawOffsetMs
                         if (predicted in 0..1200) step = DelayPlan.Step.Video(step.videoMs, predicted)
                     }
+                    if (step is DelayPlan.Step.Video) {
+                        residualNote = "(طلبنا صورة ${step.videoMs} م.ث + صوت ${step.audioMs} م.ث لفرق أصلي ${a.rawOffsetMs} م.ث)"
+                        detail("خطة: صورة ${step.videoMs} م.ث، صوتك ${step.audioMs} م.ث؛ المتوقع بعدها فرق ≈ 0")
+                        awaitingResidual = true
+                    }
                     if (step is DelayPlan.Step.Video && step.videoMs > AUTO_VIDEO_MAX_MS) {
                         note("تأخير الصورة المطلوب ${step.videoMs / 1000} ث أكبر من الحد التلقائي ${AUTO_VIDEO_MAX_MS / 1000} ث: لم ألمس الصورة")
                         synchronized(brain) { brain.onApplyFailed(System.nanoTime(), "تأخير الصورة سيتجاوز الحد التلقائي") }
@@ -753,6 +798,7 @@ class AutoSyncEngine(
             return
         }
         videoTrusted = true
+        detail("الريسيفر: المطلوب ${step.videoMs} م.ث، المطبَّق حسب القائمة ${r.appliedMs} م.ث (قبلها $before)")
         if (step.audioMs != pc.ui.value.delayMs) {
             pc.setDelay(step.audioMs)
             synchronized(brain) { brain.onAudioShifted(System.nanoTime()) }
@@ -870,6 +916,7 @@ class AutoSyncEngine(
             synchronized(brain) { brain.onApplyFailed(System.nanoTime(), "تأخير الصوت المطلوب خارج الحد المسموح") }
             return
         }
+        detail("تعديل صوتك: ${pc.ui.value.delayMs} → $target م.ث (فرق $deltaMs)")
         pc.setDelay(target)
         extendMeasuring()
         synchronized(brain) { brain.onAudioShifted(System.nanoTime()) }

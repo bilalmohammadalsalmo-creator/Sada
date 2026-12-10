@@ -816,6 +816,11 @@ private fun DiagnosticsTab() {
             Text(eng.timing.ifEmpty { "لم تبدأ بعد" }, fontSize = 17.sp)
         }
 
+        SadaCard(Modifier.fillMaxWidth()) {
+            Text("تقرير مفصّل لآخر مزامنة (صوّره كاملًا)", style = MaterialTheme.typography.titleMedium)
+            Text(eng.report.ifEmpty { "لم تبدأ بعد" }, fontSize = 15.sp)
+        }
+
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             StatusTile(
                 SadaIcon.Library, "صوتك (التعليق)",

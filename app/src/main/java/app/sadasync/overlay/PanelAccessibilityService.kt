@@ -143,7 +143,10 @@ class PanelAccessibilityService : AccessibilityService() {
         val pkg = event?.packageName?.toString() ?: return
         if (pkg != RECEIVER_UI_PKG) return
         val now = SystemClock.uptimeMillis()
-        if (now - lastBannerParse < 800) return
+        // واجهة الريسيفر تتغير باستمرار (ساعة، شريط تقدم): قراءة الشجرة كل مرة تُثقل الجهاز كله. نقرأ فورًا عند تغيّر النافذة
+        // (قناة جديدة، قائمة)، وكل 4 ثوانٍ على الأكثر عند تغيّر المحتوى فقط.
+        val minGap = if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) 800L else 4_000L
+        if (now - lastBannerParse < minGap) return
         lastBannerParse = now
         handler.postDelayed({
             try { parseBanner() } catch (e: Exception) { AppLog.d("banner parse: $e") }
@@ -151,7 +154,8 @@ class PanelAccessibilityService : AccessibilityService() {
     }
 
     private fun collectList(n: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int = 0) {
-        if (n == null || depth > 40) return
+        // كل getChild استدعاء بين عمليات (Binder): نحدّ العمق وعدد العناصر
+        if (n == null || depth > 25 || out.size > 120) return
         n.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
         for (i in 0 until n.childCount) collectList(n.getChild(i), out, depth + 1)
     }
