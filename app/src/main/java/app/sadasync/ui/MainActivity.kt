@@ -9,11 +9,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import app.sadasync.App
+import app.sadasync.data.AutoUpdater
+import app.sadasync.data.UpdateChecker
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { SadaTheme { Root() } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AutoUpdater.uiVisible = true
+        AutoUpdater.takeManualInstall()?.let { UpdateChecker.install(this, it) }
+    }
+
+    override fun onPause() {
+        AutoUpdater.uiVisible = false
+        super.onPause()
     }
 }
 

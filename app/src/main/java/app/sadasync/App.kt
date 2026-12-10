@@ -31,6 +31,7 @@ class App : Application() {
         study = AppStudy(this)
         subs = app.sadasync.subs.SubsEngine(this)
         app.sadasync.control.ReceiverDelayReport.register(this)
+        app.sadasync.data.AutoUpdater.start(this)
         app.sadasync.epg.TvGuide.start(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO))
     }
 
