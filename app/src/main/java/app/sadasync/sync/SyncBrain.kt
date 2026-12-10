@@ -27,6 +27,11 @@ class SyncBrain(var cfg: Config = Config()) {
         val windowSec: Int = 10,
         /** قمة بهذا الوضوح تكفي وحدها لتعديل تأخير صوتنا (تعديل رخيص وسهل التراجع)، لا لتأخير الصورة. */
         val sureZ: Float = 18f,
+        /** قياس واحد بهذا الوضوح يكفي حتى لفرق موجب كبير (تأخير الصورة): نربح ثواني التأكيد. بعد التنفيذ يتحقق قياس لاحق. */
+        val bigSureZ: Float = 20f,
+        /** بعد أي تعديل (صورة أو صوت) تكون البقية صغيرة: أول قياسين بنافذة أقصر نربح بها ثواني انتظار تعبئة النافذة. */
+        val postShiftWindowSec: Int = 3,
+        val postShiftChecks: Int = 2,
         /** أقصى تأخر لصوتنا عن القناة، وأقصى سبق له. */
         val maxPosSec: Int = 60,
         val maxNegSec: Int = 30,
@@ -94,6 +99,9 @@ class SyncBrain(var cfg: Config = Config()) {
     private var strongHits = 0
     private var misses = 0
 
+    /** عدد القياسات القادمة التي تستعمل النافذة القصيرة بعد تعديل. */
+    private var shortLeft = 0
+
     private fun set(
         p: Phase,
         text: String,
@@ -134,6 +142,7 @@ class SyncBrain(var cfg: Config = Config()) {
         extValidFrom = nowNs
         settledOnce = false
         fineCorrected = false
+        shortLeft = 0
         lastCheckNs = null
         cooldownUntil = Long.MIN_VALUE / 4
         clearEvidence()
@@ -156,11 +165,17 @@ class SyncBrain(var cfg: Config = Config()) {
 
     /** نُفّذ تأخير الصورة. */
     @Synchronized
-    fun onVideoShifted(nowNs: Long) = invalidateChannel(nowNs)
+    fun onVideoShifted(nowNs: Long) {
+        invalidateChannel(nowNs)
+        shortLeft = cfg.postShiftChecks
+    }
 
     /** غُيّر تأخير صوتنا؛ الصوت المسجّل بعد التغيير يختلف عن قبله. */
     @Synchronized
-    fun onAudioShifted(nowNs: Long) = invalidateExternal(nowNs + 300_000_000L)
+    fun onAudioShifted(nowNs: Long) {
+        invalidateExternal(nowNs + 300_000_000L)
+        shortLeft = cfg.postShiftChecks
+    }
 
     /** فشل التنفيذ (مثلًا لا طريقة للتحكم بالريسيفر). نتوقف قليلًا حتى لا نكرر الفشل كل ثوانٍ. */
     @Synchronized
@@ -196,7 +211,8 @@ class SyncBrain(var cfg: Config = Config()) {
             if (last != null && nowNs - last < cfg.searchEveryMs * 1_000_000L) return emptyList()
             lastCheckNs = nowNs
             gen = generation
-            windowSec = if (checks < cfg.quickChecks) cfg.quickWindowSec else cfg.windowSec
+            windowSec = if (shortLeft > 0) cfg.postShiftWindowSec
+            else if (checks < cfg.quickChecks) cfg.quickWindowSec else cfg.windowSec
             chanFrom = PcmStore.indexOf(chanValidFrom)
             extFrom = PcmStore.indexOf(extValidFrom)
         }
@@ -251,6 +267,7 @@ class SyncBrain(var cfg: Config = Config()) {
     private fun judge(gen: Int, lag: Int?, z: Float, rangeSec: Int): List<Action> {
         if (gen != generation) return emptyList()
         checks++
+        if (shortLeft > 0) shortLeft--
         if (lag != null && z >= cfg.weakZ) {
             val prev = candidate
             // فرق كبير (أكبر من 1.5 ث) سيُعالَج بتأخير الصورة بخطوات 0.5 ث، ثم يصحَّح الباقي بقياس لاحق: يكفي تقارب القياسين
@@ -275,7 +292,9 @@ class SyncBrain(var cfg: Config = Config()) {
         // قياس واحد واضح يكفي إن كانت نتيجته "متزامن"، أو كان شديد الوضوح ونتيجته تعديل صوتنا فقط
         if (!confident && misses == 0 && cand != null) {
             val o = toOffset(cand)
-            confident = (abs(o) <= tol() && z >= cfg.strongZ) || (o < -tol() && o > -SINGLE_MAX_MS && z >= cfg.sureZ)
+            confident = (abs(o) <= tol() && z >= cfg.strongZ) ||
+                (o < -tol() && o > -SINGLE_MAX_MS && z >= cfg.sureZ) ||
+                (o > tol() && o <= cfg.maxVideoShiftMs && z >= cfg.bigSureZ)
         }
         if (!confident) {
             val text = if (cand != null) {
