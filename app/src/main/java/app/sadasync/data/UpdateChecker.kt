@@ -50,7 +50,7 @@ object UpdateChecker {
         )
     }
 
-    private fun install(c: Context, file: File) {
+    fun install(c: Context, file: File) {
         val uri = FileProvider.getUriForFile(c, "${c.packageName}.fileprovider", file)
         c.startActivity(
             Intent(Intent.ACTION_VIEW)
