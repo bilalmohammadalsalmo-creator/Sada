@@ -461,6 +461,39 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
         }
     }
 
+    /**
+     * تسجيل سجل نظام الريسيفر (logcat) مدة [seconds] ثانية، قراءة فقط، لمعرفة ما يجري داخليًا لحظة تغيير تأخير الصورة
+     * يدويًا من الريمونت. يعمل في نطاق التطبيق (لا في الشاشة)، فإغلاق اللوحة أو الخروج بزر الرجوع لا يوقفه.
+     */
+    fun startSystemLog(seconds: Int = 40) {
+        if (probing.value) return
+        probing.value = true
+        probeResult.value = "جارٍ تسجيل سجل النظام $seconds ثانية.\n\nالآن: افتح قائمة الصوت بالزر الأحمر وغيّر تأخير الصورة (يمين/يسار) مرة أو مرتين. يمكنك الخروج من التطبيق، سيكمل التسجيل."
+        grantScope.launch {
+            val text = try { runSystemLog(seconds) } catch (e: Throwable) { "خطأ: ${e.message}" }
+            try { File(ctx.filesDir, "syslog.txt").writeText(text) } catch (_: Throwable) {}
+            probeResult.value = text
+            probing.value = false
+        }
+    }
+
+    private fun runSystemLog(seconds: Int): String {
+        if (prefs.adbPortFound <= 0) return "نفّذ «طلب وصول الريسيفر» أولًا"
+        val f = "/data/local/tmp/sada-syslog.txt"
+        val cmd = "logcat -b all -c; sleep $seconds; logcat -b all -d -v threadtime > $f 2>/dev/null; " +
+            "echo TOTAL=\$(wc -l < $f); echo '---KEY---'; " +
+            "grep -i -E 'video.?delay|av.?delay|vdelay|delay.?(ms|sec|time)|time.?shift|timeshift|set.*delay|avsync|a/v' $f | cut -c1-170 | tail -n 40; " +
+            "echo '---TV---'; " +
+            "grep -i -E 'dtv|dvb|tvinput|systemcontrol|amlogic|mediasync|tsplayer|tuner' $f | cut -c1-170 | tail -n 40; rm -f $f"
+        val out = adbShellOnce(cmd, (seconds + 40) * 1000L) ?: return "تعذّر الاتصال بالريسيفر (ADB). نفّذ «طلب وصول الريسيفر»."
+        val total = Regex("TOTAL=(\\d+)").find(out)?.groupValues?.get(1) ?: "?"
+        val key = out.substringAfter("---KEY---", "").substringBefore("---TV---").trim()
+        val tv = out.substringAfter("---TV---", "").trim()
+        return "سجل النظام: $total سطر خلال $seconds ثانية\n\n" +
+            "أسطر فيها تأخير أو إزاحة:\n" + key.ifEmpty { "(لا شيء)" }.take(3500) + "\n\n" +
+            "أسطر البث والمشغّل:\n" + tv.ifEmpty { "(لا شيء)" }.take(3500)
+    }
+
     /** استكشاف واجهة Amlogic واختبار كتم صوت القناة بقياس مستوى الخرج. */
     fun startTvTest(initialDelayMs: Long = 0) {
         if (probing.value) return
