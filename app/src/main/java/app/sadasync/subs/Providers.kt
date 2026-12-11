@@ -211,7 +211,7 @@ class Gemini(private val apiKey: String, private val model: String) {
 
     @Volatile var lastError: String = ""
 
-    private fun call(prompt: String): String {
+    private fun call(prompt: String, retries: Int = 4): String {
         val body = requestBody(prompt).toByteArray(Charsets.UTF_8)
         var attempt = 0
         while (true) {
@@ -224,7 +224,7 @@ class Gemini(private val apiKey: String, private val model: String) {
             } catch (e: Net.HttpError) {
                 lastError = e.message ?: ""
                 // 429 = تجاوز حد الطبقة المجانية: ننتظر ونعيد
-                if ((e.code == 429 || e.code >= 500) && attempt < 4) {
+                if ((e.code == 429 || e.code >= 500) && attempt < retries) {
                     Thread.sleep(4_000L shl attempt)
                     attempt++
                     continue
@@ -235,7 +235,7 @@ class Gemini(private val apiKey: String, private val model: String) {
     }
 
     fun resolveTitle(guess: Guess, channel: String): Guess? =
-        parseTitle(call(titlePrompt(guess.name, channel)), guess)
+        parseTitle(call(titlePrompt(guess.name, channel), retries = 1), guess)
 
     /** يترجم [lines]؛ عند عدم تطابق العدد يقسم الدفعة ويعيد، وفي النهاية يترك السطر الأصلي. */
     fun translate(target: String, context: List<String>, lines: List<String>): List<String> {

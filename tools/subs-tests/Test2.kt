@@ -28,6 +28,14 @@ fun main() {
     st.markDone("k", "en")
     check("store done", st.load("k")!!.done)
 
+    // titleCache
+    val gk = app.sadasync.subs.Guess("Any Human Heart", 2010, 1, null)
+    check("title cache miss", st.loadTitle("x") == null)
+    st.saveTitle("عنوان\tعربي", Guess("Central Intelligence", 2016, null, null))
+    st.saveTitle("k2", gk)
+    st.saveTitle("k2", gk.copy(year = 2011))
+    check("title cache hit", st.loadTitle("k2")?.let { it.name == "Any Human Heart" && it.year == 2011 && it.season == 1 && it.episode == null } == true, st.loadTitle("k2").toString())
+
     var saved: Map<String, String>? = null
     val srv = ConfigServer("abc123", { mapOf("subdl" to "محفوظ") }, { saved = it }, 0)
     srv.start()
