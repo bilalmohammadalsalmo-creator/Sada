@@ -127,6 +127,11 @@ class PanelView(ctx: Context) : View(ctx) {
                 onCenter = { e.control.direct.startProbeChannel(); true },
             ),
             Row(
+                "تسجيل سجل الريسيفر 40 ث", { "اضغط" },
+                // يُغلق اللوحة؛ بعدها غيّر تأخير الصورة يدويًا والنتيجة في «التشخيص»
+                onCenter = { e.control.startSystemLog(); true },
+            ),
+            Row(
                 "تجربة تأخير الصورة 10 ث", { "اضغط" },
                 onCenter = { e.control.direct.startTry(10, calibrate = true, startAfterSec = 4); true },
             ),

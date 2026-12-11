@@ -892,6 +892,10 @@ private fun DiagnosticsTab() {
             TvButton(if (probing) "جارٍ التجربة…" else "تجربة قائمة تأخير الصورة", icon = SadaIcon.Settings) {
                 app.autoSync.control.startDelayTest()
             }
+            Spacer(Modifier.height(10.dp))
+            TvButton(if (probing) "جارٍ التسجيل…" else "تسجيل سجل الريسيفر 40 ث (قراءة فقط)", icon = SadaIcon.Settings) {
+                app.autoSync.control.startSystemLog()
+            }
             if (probeRes.isNotEmpty()) {
                 val sections = remember(probeRes) { probeRes.split("\n\n").filter { it.isNotBlank() } }
                 var idx by remember(probeRes) { mutableStateOf(0) }
