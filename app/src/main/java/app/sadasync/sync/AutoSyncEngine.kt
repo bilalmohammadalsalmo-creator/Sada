@@ -1055,6 +1055,22 @@ class AutoSyncEngine(
         }
     }
 
+    /**
+     * يوقف التقاط Echo مؤقتًا ليتركه لتطبيق آخر (مثل ZHE يحتاج المصدر نفسه، وإلا تظهر «Address already in use»).
+     * يُستأنف تلقائيًا بعد [ms] ما دامت المزامنة مفعّلة.
+     */
+    fun releaseCaptureFor(ms: Long) {
+        val j = captureJob ?: return
+        if (!j.isActive) return
+        j.cancel()
+        usingEcho = false
+        AppLog.d("echo capture released for $ms ms")
+        scope.launch {
+            delay(ms)
+            if (_ui.value.enabled && captureJob === j) captureJob = scope.launch { captureLoop() }
+        }
+    }
+
     private fun echoAvailable() = prefs.captureEcho && prefs.adbPortFound > 0
 
     private var lastPortSearchNs = 0L

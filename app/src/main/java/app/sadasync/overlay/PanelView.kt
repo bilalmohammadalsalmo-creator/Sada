@@ -129,7 +129,7 @@ class PanelView(ctx: Context) : View(ctx) {
             Row(
                 "تسجيل سجل الريسيفر 40 ث", { "اضغط" },
                 // يُغلق اللوحة؛ بعدها غيّر تأخير الصورة يدويًا والنتيجة في «التشخيص»
-                onCenter = { e.control.startSystemLog(); true },
+                onCenter = { e.releaseCaptureFor(55_000); e.control.startSystemLog(); true },
             ),
             Row(
                 "تجربة تأخير الصورة 10 ث", { "اضغط" },

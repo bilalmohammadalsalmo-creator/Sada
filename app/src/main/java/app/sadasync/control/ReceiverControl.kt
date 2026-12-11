@@ -468,7 +468,10 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
     fun startSystemLog(seconds: Int = 40) {
         if (probing.value) return
         probing.value = true
-        probeResult.value = "جارٍ تسجيل سجل النظام $seconds ثانية.\n\nالآن: افتح قائمة الصوت بالزر الأحمر وغيّر تأخير الصورة (يمين/يسار) مرة أو مرتين. يمكنك الخروج من التطبيق، سيكمل التسجيل."
+        val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+        val t0 = System.currentTimeMillis()
+        probeResult.value = "بدأ التسجيل الساعة ${fmt.format(java.util.Date(t0))} وينتهي ${fmt.format(java.util.Date(t0 + seconds * 1000L))} (ساعة الريسيفر).\n\n" +
+            "الآن: شغّل ZHE وزامن، وصوّر الشاشة بالفيديو والساعة ظاهرة. يمكنك الخروج من التطبيق، سيكمل التسجيل."
         grantScope.launch {
             val text = try { runSystemLog(seconds) } catch (e: Throwable) { "خطأ: ${e.message}" }
             try { File(ctx.filesDir, "syslog.txt").writeText(text) } catch (_: Throwable) {}
@@ -480,18 +483,37 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
     private fun runSystemLog(seconds: Int): String {
         if (prefs.adbPortFound <= 0) return "نفّذ «طلب وصول الريسيفر» أولًا"
         val f = "/data/local/tmp/sada-syslog.txt"
-        val cmd = "logcat -b all -c; sleep $seconds; logcat -b all -d -v threadtime > $f 2>/dev/null; " +
+        val noise = "GetVideoCacheTimeUs|video_delay_time|resolv.conf|tune_idle_timer|auditd|avc:|PowerOffReceiver"
+        val cmd = "logcat -b all -c; log -t SADA REC_START; echo START=\$(date +%H:%M:%S); sleep $seconds; " +
+            "log -t SADA REC_END; echo END=\$(date +%H:%M:%S); " +
+            "logcat -b all -d -v threadtime > $f 2>/dev/null; " +
             "echo TOTAL=\$(wc -l < $f); echo '---KEY---'; " +
-            "grep -i -E 'video.?delay|av.?delay|vdelay|delay.?(ms|sec|time)|time.?shift|timeshift|set.*delay|avsync|a/v' $f | cut -c1-170 | tail -n 40; " +
+            "grep -i -E 'video.?delay|av.?delay|vdelay|time.?shift|timeshift|set.*delay|avsync|setsyncmode|a/v' $f | grep -v -E '$noise' | cut -c1-170 | tail -n 40; " +
+            "echo '---BC---'; " +
+            "grep -i -E 'broadcast|tms|message.in|dvb.spring|setprop|VideoDelay|displayTime' $f | grep -v -E '$noise' | cut -c1-200 | tail -n 40; " +
             "echo '---TV---'; " +
-            "grep -i -E 'dtv|dvb|tvinput|systemcontrol|amlogic|mediasync|tsplayer|tuner' $f | cut -c1-170 | tail -n 40; rm -f $f"
-        val out = adbShellOnce(cmd, (seconds + 40) * 1000L) ?: return "تعذّر الاتصال بالريسيفر (ADB). نفّذ «طلب وصول الريسيفر»."
-        val total = Regex("TOTAL=(\\d+)").find(out)?.groupValues?.get(1) ?: "?"
-        val key = out.substringAfter("---KEY---", "").substringBefore("---TV---").trim()
-        val tv = out.substringAfter("---TV---", "").trim()
-        return "سجل النظام: $total سطر خلال $seconds ثانية\n\n" +
-            "أسطر فيها تأخير أو إزاحة:\n" + key.ifEmpty { "(لا شيء)" }.take(3500) + "\n\n" +
-            "أسطر البث والمشغّل:\n" + tv.ifEmpty { "(لا شيء)" }.take(3500)
+            "grep -i -E 'AmMediaSync|AmlTsPlayer|Aml_MP|mediasync|systemcontrol' $f | grep -v -E '$noise' | cut -c1-170 | tail -n 40; " +
+            "echo '---FULL---'; cat $f; rm -f $f"
+        val out = adbShellOnce(cmd, (seconds + 60) * 1000L) ?: return "تعذّر الاتصال بالريسيفر (ADB). نفّذ «طلب وصول الريسيفر»."
+        fun grab(k: String) = Regex("$k=(\\S+)").find(out)?.groupValues?.get(1) ?: "?"
+        val total = grab("TOTAL")
+        val key = out.substringAfter("---KEY---", "").substringBefore("---BC---").trim()
+        val bc = out.substringAfter("---BC---", "").substringBefore("---TV---").trim()
+        val tv = out.substringAfter("---TV---", "").substringBefore("---FULL---").trim()
+        val full = out.substringAfter("---FULL---", "")
+        var saved = ""
+        try {
+            val dir = ctx.getExternalFilesDir(null)
+            if (dir != null && full.isNotBlank()) {
+                val name = "syslog-" + java.text.SimpleDateFormat("MMdd-HHmmss", java.util.Locale.US).format(java.util.Date()) + ".txt"
+                File(dir, name).writeText(full)
+                saved = "حُفظ السجل الكامل: Android/data/${ctx.packageName}/files/$name"
+            }
+        } catch (_: Throwable) {}
+        return "سجل النظام: $total سطر | بدأ ${grab("START")} وانتهى ${grab("END")} (ساعة الريسيفر)\n" + saved + "\n\n" +
+            "أسطر فيها تأخير أو مزامنة:\n" + key.ifEmpty { "(لا شيء)" }.take(3500) + "\n\n" +
+            "إشعارات وأوامر (broadcast وغيرها):\n" + bc.ifEmpty { "(لا شيء)" }.take(3500) + "\n\n" +
+            "المشغّل والتزامن:\n" + tv.ifEmpty { "(لا شيء)" }.take(3500)
     }
 
     /** استكشاف واجهة Amlogic واختبار كتم صوت القناة بقياس مستوى الخرج. */

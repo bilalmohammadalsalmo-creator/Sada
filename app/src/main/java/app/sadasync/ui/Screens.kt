@@ -894,6 +894,7 @@ private fun DiagnosticsTab() {
             }
             Spacer(Modifier.height(10.dp))
             TvButton(if (probing) "جارٍ التسجيل…" else "تسجيل سجل الريسيفر 40 ث (قراءة فقط)", icon = SadaIcon.Settings) {
+                app.autoSync.releaseCaptureFor(55_000)
                 app.autoSync.control.startSystemLog()
             }
             if (probeRes.isNotEmpty()) {
