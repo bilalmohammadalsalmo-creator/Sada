@@ -73,11 +73,13 @@ object Aligner {
     }
 
     /**
-     * قرار القفل. المعايرة من محاكاة (60 تجربة لكل طول): الصحيح z>=4.8 وفجوة>=0.3 عند 60 ث، والخاطئ z<=4.6 وفجوة<=0.2.
-     * أقل من 60 ثانية لا يكفي للتمييز. المحاكاة مثالية أكثر من الواقع، فلا تخفّض العتبات بدون تجربة حقيقية.
+     * قرار القفل. المعايرة من محاكاة (50 تجربة لكل طول، بسرعة 1.0 و25fps، مع البحث عن 7 نسب):
+     * 60 ث: الصحيح z 5.2..7.4 وفجوة 0.3..0.5، والخاطئ z حتى 4.8 وفجوة حتى 0.2.
+     * 90 ث: الصحيح z>=6.3، والخاطئ z<=4.3. 120 ث: الصحيح z>=7.5، والخاطئ z<=4.6.
+     * أقل من 60 ثانية لا يكفي. المحاكاة أنظف من الواقع، فلا تخفّض العتبات دون تجربة على جهاز.
      */
     fun confident(r: Result, windowSec: Int): Boolean =
-        windowSec >= 60 && r.z >= (if (windowSec >= 90) 5.5 else 4.7) && r.gap >= 0.22
+        windowSec >= 60 && r.z >= (if (windowSec >= 90) 5.5 else 5.0) && r.gap >= 0.25
 
     /**
      * يبحث عن موضع [cap] ضمن الفيلم. [searchFromMs]..[searchToMs] هو مجال بداية النافذة المحتمل.
@@ -114,5 +116,25 @@ object Aligner {
         val guard = 30
         for (p in 0 until positions) if (kotlin.math.abs(p - best) > guard && scores[p] > second) second = scores[p]
         return Result(from + best.toLong() * RES_MS, scores[best], (scores[best] - mean) / sd, second)
+    }
+
+    /**
+     * القنوات الفضائية تبث الأفلام غالبًا بسرعة 25 إطار/ث بينما ترجمات البلوراي لـ23.976 (أسرع بـ4.27%)،
+     * فتنزاح الأسطر ثوانيَ خلال دقيقتين وينهار الارتباط. نجرّب عدة نسب سرعة (فيلم/بث).
+     */
+    val SCALES = doubleArrayOf(1.0, 25.0 / 23.976, 23.976 / 25.0, 24.0 / 23.976, 23.976 / 24.0, 25.0 / 24.0, 24.0 / 25.0)
+
+    class Scaled(val best: Result, val scale: Double, val table: List<Pair<Double, Result>>)
+
+    /** يحدد الموضع (بزمن الفيلم) والنسبة معًا. النسبة = ثواني الفيلم لكل ثانية بث. */
+    fun locateScaled(cap: BooleanArray, cues: List<Cue>, fromMs: Long, toMs: Long, scales: DoubleArray = SCALES): Scaled? {
+        val table = ArrayList<Pair<Double, Result>>()
+        for (sc in scales) {
+            val cs = if (sc == 1.0) cues else cues.map { Cue((it.startMs / sc).toLong(), (it.endMs / sc).toLong(), "") }
+            val r = locate(cap, cs, (fromMs / sc).toLong(), (toMs / sc).toLong()) ?: continue
+            table.add(sc to Result((r.posMs * sc).toLong(), r.score, r.z, r.second))
+        }
+        val best = table.maxByOrNull { it.second.z } ?: return null
+        return Scaled(best.second, best.first, table)
     }
 }

@@ -42,6 +42,21 @@ class SubStore(root: File) {
         f(key, "meta").writeText("$lang|done")
     }
 
+    private val titles = File(dir, "titles.tsv")
+
+    /** عنوان الـEPG المحلول سابقًا بـGemini: يوفّر طلبات الطبقة المجانية عند التنقل بين القنوات. */
+    fun loadTitle(key: String): Guess? = try {
+        titles.takeIf { it.exists() }?.readLines()?.asReversed()?.firstNotNullOfOrNull { ln ->
+            val p = ln.split('\t')
+            if (p.size >= 5 && p[0] == key) Guess(p[1], p[2].toIntOrNull(), p[3].toIntOrNull(), p[4].toIntOrNull()) else null
+        }
+    } catch (_: Exception) { null }
+
+    fun saveTitle(key: String, g: Guess) {
+        val lines = (titles.takeIf { it.exists() }?.readLines() ?: emptyList()).takeLast(300)
+        titles.writeText((lines + "$key\t${g.name.replace('\t', ' ')}\t${g.year ?: ""}\t${g.season ?: ""}\t${g.episode ?: ""}").joinToString("\n") + "\n")
+    }
+
     /** نحتفظ بآخر 40 فيلمًا فقط. */
     fun trim() {
         val metas = dir.listFiles { x -> x.name.endsWith(".meta") }?.sortedByDescending { it.lastModified() } ?: return

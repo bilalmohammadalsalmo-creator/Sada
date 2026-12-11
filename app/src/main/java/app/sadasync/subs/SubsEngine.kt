@@ -38,6 +38,9 @@ class SubsEngine(private val app: App) {
         @Volatile var cues: List<Cue> = emptyList()
         @Volatile var tr: Array<String?> = emptyArray()
         @Volatile var anchorNs: Long = 0
+        @Volatile var anchorPosMs: Long = 0
+        @Volatile var scale: Double = 1.0
+        @Volatile var retryAtMs: Long = 0
         @Volatile var locked = false
         @Volatile var misses = 0
         @Volatile var failedLocks = 0
@@ -102,6 +105,7 @@ class SubsEngine(private val app: App) {
     private var cfg: ConfigServer? = null
 
     @Volatile private var session: Session? = null
+    @Volatile private var geminiBackoffUntil = 0L
     private var jobs: List<Job> = emptyList()
     private var lastShown = ""
 
@@ -163,17 +167,31 @@ class SubsEngine(private val app: App) {
         if (g.season == null && now.season != null) g = g.copy(season = now.season)
         if (g.episode == null && now.episode != null) g = g.copy(episode = now.episode)
         val key = "${now.channel}|${now.title}|${now.startMs}"
-        if (session?.key == key) return
+        val cur = session
+        if (cur?.key == key) {
+            // فشل سابق بسبب خطأ شبكة/حد استخدام: نعيد المحاولة بعد مهلة، دون تكرار طلبات عند «لا توجد ترجمة»
+            if (cur.cues.isEmpty() && cur.job?.isActive != true && cur.retryAtMs > 0 && System.currentTimeMillis() >= cur.retryAtMs) {
+                cur.retryAtMs = 0
+                launchPrepare(cur, now)
+            }
+            return
+        }
         session?.job?.cancel()
         overlay()?.show("")
         lastShown = ""
         val s = Session(key, g, now.startMs)
         session = s
         _ui.update { it.copy(title = now.title, locked = false, cues = 0, translated = 0, status = "برنامج جديد: ${now.title}") }
+        launchPrepare(s, now)
+    }
+
+    private fun launchPrepare(s: Session, now: EpgReader.Now) {
         s.job = scope.launch(Dispatchers.IO) {
             try { prepare(s, now) } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 AppLog.d("subs prepare: $e")
                 status(errText(e))
+                val cause = (e as? StepError)?.cause ?: e
+                s.retryAtMs = System.currentTimeMillis() + if (cause is Net.HttpError && cause.code == 429) 10 * 60_000L else 2 * 60_000L
             }
         }
     }
@@ -187,7 +205,10 @@ class SubsEngine(private val app: App) {
         if (e is StepError) return "[${e.step}] " + errText(e.cause as? Exception ?: e)
         return when {
             e is Net.HttpError && (e.code == 401 || e.code == 403) -> "رُفض الطلب (${e.code}): ${e.message?.substringAfter(' ')?.substringAfter(' ')?.take(60)}"
-            e is Net.HttpError && e.code == 429 -> "تجاوزت حد الاستخدام المجاني. أعد المحاولة لاحقًا"
+            e is Net.HttpError && e.code == 429 -> {
+                val detail = Regex("\"message\"\\s*:\\s*\"([^\"]{1,140})").find(e.message ?: "")?.groupValues?.get(1)
+                "حد الاستخدام المجاني" + (detail?.let { ": $it" } ?: "") + " (يعيد المحاولة تلقائيًا بعد دقائق)"
+            }
             else -> "خطأ: ${e.message?.take(80)}"
         }
     }
@@ -201,9 +222,16 @@ class SubsEngine(private val app: App) {
         // 1) العناوين غير اللاتينية لا تُبحث مباشرة: نحوّلها لاسمها العالمي بـ Gemini
         var resolved = false
         suspend fun resolve(from: Guess): Guess? {
-            status("يتعرف على العنوان…")
             resolved = true
-            return try { at("Gemini: العنوان") { gem.resolveTitle(from, now.channel) } } catch (e: StepError) { throw e } catch (e: Exception) { null }
+            store.loadTitle(from.key())?.let { return it }
+            if (System.currentTimeMillis() < geminiBackoffUntil) throw StepError("Gemini: العنوان", Net.HttpError(429, "انتظار بعد تجاوز الحد"))
+            status("يتعرف على العنوان…")
+            return try {
+                at("Gemini: العنوان") { gem.resolveTitle(from, now.channel) }?.also { store.saveTitle(from.key(), it) }
+            } catch (e: StepError) {
+                if ((e.cause as? Net.HttpError)?.code == 429) geminiBackoffUntil = System.currentTimeMillis() + 10 * 60_000L
+                throw e
+            } catch (e: Exception) { null }
         }
         if (!g.hasLatin) {
             g = resolve(g) ?: run { status("لم أتعرف عليه كفيلم أو مسلسل: ${g.name}"); return }
@@ -309,27 +337,27 @@ class SubsEngine(private val app: App) {
             val winStartNs = endNs - pcm.size * 1_000_000_000L / ring.rate
             val lastCue = s.cues.last().endMs
 
-            val r: Aligner.Result? = if (s.locked) {
-                val expected = (winStartNs - s.anchorNs) / 1_000_000L
-                Aligner.locate(mask, s.cues, expected - 4_000, expected + 4_000)
+            val expectedLocked = s.anchorPosMs + ((winStartNs - s.anchorNs) / 1_000_000.0 * s.scale).toLong()
+            val sc: Aligner.Scaled? = if (s.locked) {
+                Aligner.locateScaled(mask, s.cues, expectedLocked - 4_000, expectedLocked + 4_000, doubleArrayOf(s.scale))
             } else {
                 // الفيلم يبدأ بعد وقت الـEPG (إعلانات)، فالموضع الفعلي غالبًا أقل من المتوقع
                 val exp = s.startMs?.let { System.currentTimeMillis() - it - win * 1000L }
-                if (exp != null && s.failedLocks < 3) Aligner.locate(mask, s.cues, exp - 40 * 60_000L, exp + 5 * 60_000L)
-                else Aligner.locate(mask, s.cues, 0, lastCue)
+                if (exp != null && s.failedLocks < 3) Aligner.locateScaled(mask, s.cues, exp - 40 * 60_000L, exp + 5 * 60_000L)
+                else Aligner.locateScaled(mask, s.cues, 0, lastCue)
             }
-            if (r == null) continue
+            if (sc == null) continue
+            val r = sc.best
 
             if (Aligner.confident(r, win)) {
-                val newAnchor = winStartNs - r.posMs * 1_000_000L
                 if (!s.locked) {
-                    s.anchorNs = newAnchor; s.locked = true; s.misses = 0; s.failedLocks = 0
-                    status("مقفلة على الفيلم ✓ (z=${"%.1f".format(r.z)})")
-                } else {
-                    val diff = abs(newAnchor - s.anchorNs) / 1_000_000L
-                    if (diff < 400) { s.anchorNs = (s.anchorNs + newAnchor) / 2; s.misses = 0 }
-                    else s.misses++ // التضيّق ±4 ثوانٍ لا يعطي قفزات كبيرة إلا بخطأ
-                }
+                    s.anchorNs = winStartNs; s.anchorPosMs = r.posMs; s.scale = sc.scale
+                    s.locked = true; s.misses = 0; s.failedLocks = 0
+                    status("مقفلة على الفيلم ✓ (z=${"%.1f".format(r.z)}، سرعة ×${"%.3f".format(sc.scale)})")
+                } else if (abs(r.posMs - expectedLocked) < 400) {
+                    // صقل: نقطة مرجعية جديدة في منتصف التقدير القديم والجديد
+                    s.anchorNs = winStartNs; s.anchorPosMs = (expectedLocked + r.posMs) / 2; s.misses = 0
+                } else s.misses++ // التضييق ±4 ثوانٍ لا يعطي قفزة كبيرة إلا بخطأ
                 _ui.update { it.copy(locked = true) }
             } else {
                 if (s.locked) {
@@ -342,7 +370,10 @@ class SubsEngine(private val app: App) {
                     }
                 } else {
                     s.failedLocks++
-                    status("لا قفل بعد (z=${"%.1f".format(r.z)}). قد يكون الصوت مدبلجًا أو الترجمة لنسخة مختلفة")
+                    // أفضل نسبتين: تشخيص يظهر على الشاشة لنعرف هل المشكلة بالسرعة أو الدبلجة أو الصوت
+                    val top = sc.table.sortedByDescending { it.second.z }.take(2)
+                        .joinToString(" | ") { "×${"%.3f".format(it.first)} z=${"%.1f".format(it.second.z)}" }
+                    status("لا قفل بعد ($top) نافذة ${win}ث. قد يكون الصوت مدبلجًا أو الترجمة لنسخة مختلفة")
                 }
             }
         }
@@ -355,7 +386,7 @@ class SubsEngine(private val app: App) {
             delay(200)
             val s = session ?: continue
             if (!s.locked || s.cues.isEmpty()) continue
-            val pos = (System.nanoTime() - s.anchorNs) / 1_000_000L + prefs.offsetMs
+            val pos = s.anchorPosMs + ((System.nanoTime() - s.anchorNs) / 1_000_000.0 * s.scale).toLong() + prefs.offsetMs
             val i = Srt.cueAt(s.cues, pos)
             val text = if (i >= 0) s.tr.getOrNull(i) ?: "" else ""
             if (text != lastShown) { lastShown = text; overlay()?.show(text) }
