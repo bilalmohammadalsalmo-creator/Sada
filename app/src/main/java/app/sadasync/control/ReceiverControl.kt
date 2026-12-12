@@ -328,11 +328,17 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
     /** يُبلغ المحرك بمراحل ضبط تأخير الصورة ليظهر زمن كل مرحلة بمربع التوقيت. */
     @Volatile var onStage: ((String) -> Unit)? = null
 
+    /** آخر ضبط لتأخير الصورة تمّ بالأمر المباشر (لا بالقائمة). */
+    @Volatile var lastViaDirect = false
+
     suspend fun setVideoDelay(totalMs: Int, relativeFrom: Int? = null): VideoDelayResult = vdLock.withLock {
         withContext(Dispatchers.IO) {
             // الطريق المباشر إن نجح اختباره على هذا الجهاز؛ وإلا (أو إن فشل) نرجع للقائمة
-            if (relativeFrom == null) direct.applyMs(totalMs)?.let { ms ->
+            // الأمر المباشر يضبط قيمة مطلقة بالميلي ثانية، فيصلح للحالتين (مطلقة أو نسبية) ولا يحتاج القائمة
+            lastViaDirect = false
+            direct.applyMs(totalMs)?.let { ms ->
                 prefs.videoDelayMs = ms
+                lastViaDirect = true
                 return@withContext VideoDelayResult(true, ms)
             }
             val port = prefs.adbPortFound
