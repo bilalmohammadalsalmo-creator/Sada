@@ -685,7 +685,9 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
     }
 
     /** الأمر المباشر لتأخير الصورة (يُختبر من التشخيص قبل أن يُعتمد). */
-    val direct = DirectDelay(prefs, ::adbShellOnce, ::channelVolume)
+    val direct = DirectDelay(prefs, ::adbShellOnce, ::channelVolume).also { d ->
+        d.onText = { t -> probeResult.value = "الأمر المباشر:\n$t" }
+    }
 
     /** آخر مستوى صوت أرسله النظام للقناة، من سجل أوامر الصوت. null إن تعذّرت القراءة. */
     fun channelVolume(): Int? {

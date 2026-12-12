@@ -34,7 +34,15 @@ class DirectDelay(
     @Volatile
     private var busy = false
 
-    private fun say(s: String) { _text.value = s }
+    /** نسخة من كل رسالة تُرسل إلى بطاقة «فحص الريسيفر» في التشخيص كي تظهر النتيجة دائمًا. */
+    @Volatile
+    var onText: ((String) -> Unit)? = null
+
+    private fun say(s: String) {
+        _text.value = s
+        AppLog.d("direct delay: " + s.take(300))
+        onText?.invoke(s)
+    }
 
     /** ملخص قصير يُعرض فوق القناة (الاختبار يبدأ من اللوحة العائمة والتطبيق مغلق). */
     @Volatile
@@ -43,7 +51,11 @@ class DirectDelay(
     // نطاق خاص: الاختبار يكمل حتى لو خرج المستخدم من شاشة التشخيص
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun startProbeChannel() { scope.launch { probeChannel() } }
+    fun startProbeChannel() {
+        say("بدأ اختبار قناة الأوامر… انتظر حوالي 20 ثانية.")
+        onResult?.invoke("قناة الأوامر: بدأ الاختبار…")
+        scope.launch { probeChannel() }
+    }
 
     fun startTry(value: Int, calibrate: Boolean, startAfterSec: Int) {
         scope.launch { trySet(value, calibrate, startAfterSec) }
@@ -76,7 +88,9 @@ class DirectDelay(
     /** اختبار قناة الأوامر بأمر الصوت: لا يغيّر الصوت لأنه يرسل المستوى الحالي نفسه. */
     suspend fun probeChannel() = guarded {
         val vol = channelVolume()
-        if (vol == null) { say("تعذّرت قراءة مستوى صوت القناة الحالي. نفّذ «طلب وصول الريسيفر» وجرّب ثانية."); return@guarded }
+        if (vol == null) { say("تعذّرت قراءة مستوى صوت القناة الحالي. نفّذ «طلب وصول الريسيفر» وجرّب ثانية.")
+            onResult?.invoke("قناة الأوامر: تعذّرت قراءة الصوت (نفّذ طلب وصول الريسيفر)")
+            return@guarded }
         say("جارٍ فحص منافذ الريسيفر…")
         val open = udpPorts()
         val sb = StringBuilder()
@@ -184,7 +198,7 @@ class DirectDelay(
     }
 
     private suspend fun guarded(block: suspend () -> Unit) {
-        if (busy) return
+        if (busy) { say("اختبار سابق ما زال يعمل، انتظر دقيقة وأعد المحاولة."); return }
         busy = true
         try { withContext(Dispatchers.IO) { block() } }
         catch (e: Throwable) { say("خطأ: ${e.message}") }
