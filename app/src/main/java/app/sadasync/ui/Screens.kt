@@ -815,6 +815,7 @@ private fun DiagnosticsTab() {
             Text("توقيت آخر مزامنة (صوّر هذا المربع)", style = MaterialTheme.typography.titleMedium)
             Text(eng.timing.ifEmpty { "لم تبدأ بعد" }, fontSize = 17.sp)
         }
+        DirectDelayCard()
 
         SadaCard(Modifier.fillMaxWidth()) {
             Text("تقرير مفصّل لآخر مزامنة (صوّره كاملًا)", style = MaterialTheme.typography.titleMedium)
