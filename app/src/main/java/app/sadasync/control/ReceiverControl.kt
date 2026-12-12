@@ -484,11 +484,14 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
         if (prefs.adbPortFound <= 0) return "نفّذ «طلب وصول الريسيفر» أولًا"
         val f = "/data/local/tmp/sada-syslog.txt"
         val noise = "GetVideoCacheTimeUs|video_delay_time|resolv.conf|tune_idle_timer|auditd|avc:|PowerOffReceiver"
+        val dvbNoise = "resolv.conf|syn_flood|syn pkt|udp pkt|port pool|filter index|dsc_open|CPHAL|mediasync\\.|is not set|set_screen|get_screen|calculate|SET_LIVE_CH_AREA|avc:|auditd"
         val cmd = "logcat -b all -c; log -t SADA REC_START; echo START=\$(date +%H:%M:%S); sleep $seconds; " +
             "log -t SADA REC_END; echo END=\$(date +%H:%M:%S); " +
             "logcat -b all -d -v threadtime > $f 2>/dev/null; " +
             "echo TOTAL=\$(wc -l < $f); echo '---KEY---'; " +
             "grep -i -E 'video.?delay|av.?delay|vdelay|time.?shift|timeshift|set.*delay|avsync|setsyncmode|a/v' $f | grep -v -E '$noise' | cut -c1-170 | tail -n 40; " +
+            "echo '---DVB---'; " +
+            "grep -a -E 'dvbstack|dvb_cmd|CMD_|need start|buffer time|TS_MEMORY|save memory|player_(open|stop)' $f | grep -a -v -E '$dvbNoise' | cut -c1-210 | tail -n 60; " +
             "echo '---BC---'; " +
             "grep -i -E 'broadcast|tms|message.in|dvb.spring|setprop|VideoDelay|displayTime' $f | grep -v -E '$noise' | cut -c1-200 | tail -n 40; " +
             "echo '---TV---'; " +
@@ -497,7 +500,8 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
         val out = adbShellOnce(cmd, (seconds + 60) * 1000L) ?: return "تعذّر الاتصال بالريسيفر (ADB). نفّذ «طلب وصول الريسيفر»."
         fun grab(k: String) = Regex("$k=(\\S+)").find(out)?.groupValues?.get(1) ?: "?"
         val total = grab("TOTAL")
-        val key = out.substringAfter("---KEY---", "").substringBefore("---BC---").trim()
+        val key = out.substringAfter("---KEY---", "").substringBefore("---DVB---").trim()
+        val dvb = out.substringAfter("---DVB---", "").substringBefore("---BC---").trim()
         val bc = out.substringAfter("---BC---", "").substringBefore("---TV---").trim()
         val tv = out.substringAfter("---TV---", "").substringBefore("---FULL---").trim()
         val full = out.substringAfter("---FULL---", "")
@@ -511,6 +515,7 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
             }
         } catch (_: Throwable) {}
         return "سجل النظام: $total سطر | بدأ ${grab("START")} وانتهى ${grab("END")} (ساعة الريسيفر)\n" + saved + "\n\n" +
+            "برنامج البث (الأوامر والتخزين) — الأهم:\n" + dvb.ifEmpty { "(لا شيء)" }.take(4500) + "\n\n" +
             "أسطر فيها تأخير أو مزامنة:\n" + key.ifEmpty { "(لا شيء)" }.take(3500) + "\n\n" +
             "إشعارات وأوامر (broadcast وغيرها):\n" + bc.ifEmpty { "(لا شيء)" }.take(3500) + "\n\n" +
             "المشغّل والتزامن:\n" + tv.ifEmpty { "(لا شيء)" }.take(3500)
