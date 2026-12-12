@@ -18,7 +18,9 @@ import java.net.InetAddress
  * محاولة إرسال أمر تأخير الصورة مباشرة إلى برنامج البث في الريسيفر (dvbstack) بدل أزرار القائمة.
  *
  * ما استنتجناه من كود الريسيفر ومن التسجيلات (وليس مجرَّبًا بعد على الجهاز):
- *  - الواجهة ترسل أوامرها بصيغة نصية «الوحدة\nرقم الأمر بأربع خانات\nالمحتوى».
+ *  - الواجهة ترسل أوامرها بصيغة نصية «الوحدة\nرقم الأمر بأربع خانات\nالمحتوى»، واسم الوحدة نص وليس رقمًا:
+ *    من كود واجهة الريسيفر (DvbCmdHandle وDVBConstants.AC_MODULE) وحدة التشغيل اسمها Play، فأمر الصوت «Play 0006 القيمة»
+ *    وأمر تأخير الصورة (ExtChannelPlayer.forceDelayVideo) «Play 0118 القيمة».
  *  - أمر الصوت هو الرقم 6 (ويظهر في السجل CMD_SET_VOLUME)، وأمر تأخير الصورة هو 118 ومحتواه رقم.
  *  - برنامج البث يقرأ الأوامر من منفذ UDP محلي ظهر 51021 في كل التسجيلات.
  * لذلك نتحقق أولًا بأمر الصوت بنفس قيمته الحالية (لا يغيّر شيئًا) ونراقب السجل، ثم نجرّب التأخير.
@@ -98,8 +100,8 @@ class DirectDelay(
         sb.appendLine("منافذ UDP الظاهرة: " + open.entries.joinToString { "${it.key}/${it.value}" }.ifEmpty { "لا شيء (القراءة ممنوعة؟)" })
         // 51021 أولًا بكل الصيغ، ثم باقي منافذ الجذر والنظام بالصيغة الأرجح فقط
         val plan = ArrayList<Pair<Int, String>>()
-        for (m in listOf("4", "04", "0004", "0", "1", "2", "3", "5", "6", "7", "8", "9", "10")) plan.add(51021 to m)
-        for ((p, uid) in open) if (p != 51021 && (uid == 0 || uid == 1000)) plan.add(p to "4")
+        for (m in listOf("Play", "4", "0")) plan.add(51021 to m)
+        for ((p, uid) in open) if (p != 51021 && (uid == 0 || uid == 1000)) plan.add(p to "Play")
         val extra = ArrayList<String>()
         for ((p, m) in plan.take(24)) {
             val before = countLines("dvbstack: dvb_cmd_task recv cmd")
@@ -130,37 +132,46 @@ class DirectDelay(
     suspend fun trySet(value: Int, calibrate: Boolean, startAfterSec: Int = 0) = guarded {
         // إن لم ينجح اختبار الصوت نجرّب الأمر نفسه مباشرة على 51021 بالصيغة التي تستعملها واجهة الريسيفر
         val port = if (prefs.directPort > 0) prefs.directPort else 51021
-        if (prefs.directPort <= 0) prefs.directModule = "4"
+        if (prefs.directPort <= 0) prefs.directModule = "Play"
         for (left in startAfterSec downTo 1) {
             say("سيُرسل الأمر بعد $left ثانية. اخرج الآن إلى القناة وانتظر.")
             delay(1_000)
         }
-        val before = countLines("need start play")
-        val since = System.currentTimeMillis()
-        try { send(port, prefs.directModule, 118, value.toString()) }
-        catch (e: Exception) { say("تعذّر الإرسال: ${e.message}"); return@guarded }
-        say("أُرسل الأمر ($value). جارٍ انتظار استجابة الريسيفر…")
         var buf = -1
         var rep: ReceiverDelayReport.Report? = null
-        val waitMs = 8_000L + value.coerceAtLeast(0) * 1_000L
-        val t0 = System.currentTimeMillis()
-        while (System.currentTimeMillis() - t0 < waitMs) {
-            delay(1_000)
-            rep = ReceiverDelayReport.last.value?.takeIf { it.atMs >= since }
-            if (countLines("need start play") > before) {
-                val l = shell("logcat -d 2>/dev/null | grep -a 'need start play' | tail -n 1", 12_000).orEmpty()
-                buf = Regex("buffer time=(\\d+)").find(l)?.groupValues?.get(1)?.toIntOrNull() ?: -1
-                break
+        var sent = value
+        // المحاولة الأولى بالقيمة المطلوبة. من سجل أوامر الريسيفر (displayTime=8000 مع buffer time=8000) يبدو أن الوحدة
+        // ميلي ثانية، فإن لم يبدأ تخزين جديد (قيمة صغيرة جدًا بهذه الوحدة) نجرّب 3000 مرة واحدة.
+        val tries = if (calibrate && value in 1..99) listOf(value, 3000) else listOf(value)
+        for (v in tries) {
+            sent = v
+            val before = countLines("need start play")
+            val since = System.currentTimeMillis()
+            try { send(port, prefs.directModule, 118, v.toString()) }
+            catch (e: Exception) { say("تعذّر الإرسال: ${e.message}"); return@guarded }
+            say("أُرسل الأمر ($v). جارٍ انتظار استجابة الريسيفر…")
+            val waitMs = 12_000L + (if (v < 100) v * 1_000L else v.toLong()).coerceAtMost(60_000L)
+            val t0 = System.currentTimeMillis()
+            while (System.currentTimeMillis() - t0 < waitMs) {
+                delay(1_000)
+                rep = ReceiverDelayReport.last.value?.takeIf { it.atMs >= since } ?: rep
+                if (countLines("need start play") > before) {
+                    val l = shell("logcat -d 2>/dev/null | grep -a 'need start play' | tail -n 1", 12_000).orEmpty()
+                    buf = Regex("buffer time=(\\d+)").find(l)?.groupValues?.get(1)?.toIntOrNull() ?: -1
+                    break
+                }
             }
+            if (buf > 0) break
         }
         val sb = StringBuilder()
         sb.appendLine(if (rep != null) "وصل إشعار الريسيفر: ${rep.raw}" else "لم يصل إشعار من الريسيفر.")
         sb.appendLine(if (buf >= 0) "الريسيفر بدأ التخزين بمدة ${buf} م.ث." else "لم يظهر في السجل بدء تخزين جديد.")
-        if (calibrate && value > 0 && buf > 0) {
+        if (calibrate && sent > 0 && buf > 0) {
             prefs.directPort = port
             prefs.directPort = port
-            val unit = buf.toDouble() / value
+            val unit = buf.toDouble() / sent
             val u = when {
+                unit in 0.8..1.25 -> 1
                 unit in 800.0..1250.0 -> 1000
                 unit in 400.0..600.0 -> 500
                 else -> 0

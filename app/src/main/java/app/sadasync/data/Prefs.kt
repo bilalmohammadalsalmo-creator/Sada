@@ -151,7 +151,7 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit().putInt("direct_port", v).apply()
 
     var directModule: String
-        get() = sp.getString("direct_module", "4") ?: "4"
+        get() = sp.getString("direct_module", "Play") ?: "Play"
         set(v) = sp.edit().putString("direct_module", v).apply()
 
     /** وحدة أمر التأخير المباشر بالميلي ثانية (1000 أو 500) بعد المعايرة، 0 = غير معروفة. */
