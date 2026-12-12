@@ -822,7 +822,7 @@ class AutoSyncEngine(
         extendMeasuring()
         // الريسيفر يجمّد الصورة وصوتها حتى يملأ التأخير الجديد، فلا نقيس قبل ذلك
         // بالأمر المباشر يعيد الريسيفر ملء التأخير كله من الصفر (مقاس: 8 ث تأخير ← انقطاع نحو 17 ث)، فننتظر المجموع
-        val settleMs = if (control.lastViaDirect) r.appliedMs + 14_000L else abs(r.appliedMs - before) + SETTLE_MS
+        val settleMs = if (control.lastViaDirect) r.appliedMs.toLong() + 14_000L else (abs(r.appliedMs - before) + SETTLE_MS).toLong()
         val t0 = System.nanoTime()
         synchronized(brain) { brain.onVideoShifted(t0 + settleMs * 1_000_000L) }
         // بدل الانتظار الثابت: نراقب صوت القناة. إن سكت ثم عاد (انتهى التجميد) أو لم يسكت أصلًا نبدأ القياس فورًا
