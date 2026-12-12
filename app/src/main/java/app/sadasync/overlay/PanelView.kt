@@ -116,6 +116,11 @@ class PanelView(ctx: Context) : View(ctx) {
                 "صوت القناة", { if (e.channelIsMuted) "مكتوم" else "مسموع" },
                 onCenter = { e.toggleChannelMute(); false },
             ),
+            Row(
+                "تجربة تأخير الصورة 10 ث", { "اضغط" },
+                // تُغلق اللوحة، وبعد 4 ثوانٍ يُرسل الأمر والقناة ظاهرة؛ النتيجة في «التشخيص»
+                onCenter = { e.control.direct.startTry(10, calibrate = true, startAfterSec = 4); true },
+            ),
             Row("إغلاق", { "" }, onCenter = { true }),
         )
     }
