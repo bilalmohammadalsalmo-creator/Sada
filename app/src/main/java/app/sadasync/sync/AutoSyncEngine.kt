@@ -217,9 +217,10 @@ class AutoSyncEngine(
                 val r = control.nudgeVideoDelaySteps((target - before) / 500)
                 if (r.ok) {
                     videoTrusted = true
-                    val settle = abs(r.appliedMs - before) + SETTLE_MS
+                    // بالأمر المباشر يعيد الريسيفر ملء التأخير كله من الصفر، فننتظر المجموع
+                    val settle = if (control.lastViaDirect) r.appliedMs + 14_000L else (abs(r.appliedMs - before) + SETTLE_MS).toLong()
                     synchronized(brain) { brain.onVideoShifted(System.nanoTime() + settle * 1_000_000L) }
-                    note("تأخير الصورة (يدوي) صار ${r.appliedMs / 1000.0} ث")
+                    note("تأخير الصورة (يدوي) صار ${r.appliedMs / 1000.0} ث (" + (if (control.lastViaDirect) "أمر مباشر" else "قائمة الريسيفر" + control.direct.lastReason.let { if (it.isEmpty()) "" else " — $it" }) + ")")
                 } else {
                     note("تعذّر ضبط تأخير الصورة يدويًا: ${r.error}")
                 }

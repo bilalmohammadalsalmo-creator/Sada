@@ -299,9 +299,16 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
      */
     suspend fun nudgeVideoDelaySteps(deltaSteps: Int): VideoDelayResult = vdLock.withLock {
         withContext(Dispatchers.IO) {
+            if (deltaSteps == 0) return@withContext VideoDelayResult(true, prefs.videoDelayMs)
+            // السهمان في اللوحة: الأمر المباشر أولًا (قيمة مطلقة = الحالية + الفرق)، والقائمة إن لم يكن جاهزًا أو فشل
+            lastViaDirect = false
+            direct.applyMs((prefs.videoDelayMs + deltaSteps * 500).coerceIn(0, 60_000))?.let { ms ->
+                prefs.videoDelayMs = ms
+                lastViaDirect = true
+                return@withContext VideoDelayResult(true, ms)
+            }
             val port = prefs.adbPortFound
             if (port <= 0) return@withContext VideoDelayResult(false, 0, "نفّذ «طلب وصول الريسيفر» أولًا")
-            if (deltaSteps == 0) return@withContext VideoDelayResult(true, prefs.videoDelayMs)
             try {
                 injectingUntilNs = System.nanoTime() + 60_000_000_000L
                 adb.connect(host = prefs.adbHost, port = port, authWaitMs = 8_000).use { c ->
