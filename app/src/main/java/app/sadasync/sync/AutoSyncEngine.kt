@@ -821,7 +821,8 @@ class AutoSyncEngine(
         }
         extendMeasuring()
         // الريسيفر يجمّد الصورة وصوتها حتى يملأ التأخير الجديد، فلا نقيس قبل ذلك
-        val settleMs = abs(r.appliedMs - before) + SETTLE_MS
+        // بالأمر المباشر يعيد الريسيفر ملء التأخير كله من الصفر (مقاس: 8 ث تأخير ← انقطاع نحو 17 ث)، فننتظر المجموع
+        val settleMs = if (control.lastViaDirect) r.appliedMs + 14_000L else abs(r.appliedMs - before) + SETTLE_MS
         val t0 = System.nanoTime()
         synchronized(brain) { brain.onVideoShifted(t0 + settleMs * 1_000_000L) }
         // بدل الانتظار الثابت: نراقب صوت القناة. إن سكت ثم عاد (انتهى التجميد) أو لم يسكت أصلًا نبدأ القياس فورًا
@@ -838,7 +839,7 @@ class AutoSyncEngine(
                 break
             }
         }
-        note("تأخير الصورة صار ${r.appliedMs / 1000.0} ث (قائمة الريسيفر)")
+        note("تأخير الصورة صار ${r.appliedMs / 1000.0} ث (" + (if (control.lastViaDirect) "أمر مباشر" else "قائمة الريسيفر") + ")")
     }
 
     // اختبار الإيقاف المؤقت من شاشة التشخيص: يعمل في نطاق المحرك كي لا يُلغى إذا تغيّرت الشاشة
