@@ -336,6 +336,7 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
             // الطريق المباشر إن نجح اختباره على هذا الجهاز؛ وإلا (أو إن فشل) نرجع للقائمة
             // الأمر المباشر يضبط قيمة مطلقة بالميلي ثانية، فيصلح للحالتين (مطلقة أو نسبية) ولا يحتاج القائمة
             lastViaDirect = false
+            direct.autoCalibrate()
             direct.applyMs(totalMs)?.let { ms ->
                 prefs.videoDelayMs = ms
                 lastViaDirect = true

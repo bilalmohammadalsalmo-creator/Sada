@@ -192,11 +192,34 @@ class DirectDelay(
         onResult?.invoke(if (!calibrate) "أُرسل أمر التصفير (التفاصيل في التشخيص)" else if (prefs.directDelayOk) "التأخير المباشر: نجح ✓" else "التأخير المباشر: لم ينجح (التفاصيل في التشخيص)")
     }
 
+    /** سبب عدم استعمال الأمر المباشر في آخر ضبط (فارغ إن استُعمل). يظهر في إشعار المزامنة. */
+    @Volatile
+    var lastReason = ""
+
+    private var autoTriedAtMs = 0L
+
+    /**
+     * معايرة تلقائية: إن لم تنجح معايرة سابقة نجرّب مرة (وتُعاد كل نصف ساعة إن فشلت) قبل أول ضبط لتأخير الصورة،
+     * فلا يحتاج المستخدم لزر التجربة. تبقى القيمة المرسلة (10 أو 3000) إلى أن يضبط المحرك قيمته الحقيقية بعدها مباشرة.
+     */
+    suspend fun autoCalibrate() {
+        if (prefs.directDelayOk && prefs.directUnitMs > 0 && prefs.directPort > 0) return
+        val now = System.currentTimeMillis()
+        if (autoTriedAtMs != 0L && now - autoTriedAtMs < 30 * 60_000L) return
+        autoTriedAtMs = now
+        say("معايرة تلقائية لأمر تأخير الصورة…")
+        trySet(10, calibrate = true)
+    }
+
     /** يرسل التأخير بالوحدات المعايَرة. يعيد التأخير المطبَّق بالميلي ثانية، أو null إن لم يكن الأمر المباشر جاهزًا. */
     suspend fun applyMs(totalMs: Int): Int? = withContext(Dispatchers.IO) {
         val unit = prefs.directUnitMs
         val port = prefs.directPort
-        if (!prefs.directDelayOk || unit <= 0 || port <= 0) return@withContext null
+        if (!prefs.directDelayOk || unit <= 0 || port <= 0) {
+            lastReason = "المعايرة لم تنجح على هذا الجهاز بعد"
+            return@withContext null
+        }
+        lastReason = ""
         val units = ((totalMs + unit - 1) / unit).coerceIn(0, 60_000 / unit)
         try {
             send(port, prefs.directModule, 118, units.toString())
@@ -204,6 +227,7 @@ class DirectDelay(
             units * unit
         } catch (e: Exception) {
             AppLog.d("direct delay failed: $e")
+            lastReason = "فشل الإرسال: ${e.message}"
             null
         }
     }
