@@ -116,29 +116,6 @@ class PanelView(ctx: Context) : View(ctx) {
                 "صوت القناة", { if (e.channelIsMuted) "مكتوم" else "مسموع" },
                 onCenter = { e.toggleChannelMute(); false },
             ),
-            Row(
-                "اختبار كتم صوت القناة", { "اضغط" },
-                // تُغلق اللوحة ثم تُكتم القناة ست ثوانٍ والصورة ظاهرة
-                onCenter = { e.testChannelMute(2500); true },
-            ),
-            Row(
-                "اختبار قناة الأوامر", { "اضغط" },
-                // تُغلق اللوحة ثم يعمل الاختبار والقناة ظاهرة؛ النتيجة تظهر فوق القناة وتفاصيلها في «التشخيص»
-                onCenter = { e.control.direct.startProbeChannel(); true },
-            ),
-            Row(
-                "تسجيل سجل الريسيفر 40 ث", { "اضغط" },
-                // يُغلق اللوحة؛ بعدها غيّر تأخير الصورة يدويًا والنتيجة في «التشخيص»
-                onCenter = { e.releaseCaptureFor(55_000); e.control.startSystemLog(); true },
-            ),
-            Row(
-                "تجربة تأخير الصورة 10 ث", { "اضغط" },
-                onCenter = { e.control.direct.startTry(10, calibrate = true, startAfterSec = 4); true },
-            ),
-            Row(
-                "إعادة التأخير المباشر إلى صفر", { "اضغط" },
-                onCenter = { e.control.direct.startTry(0, calibrate = false, startAfterSec = 4); true },
-            ),
             Row("إغلاق", { "" }, onCenter = { true }),
         )
     }
@@ -381,9 +358,11 @@ class PanelView(ctx: Context) : View(ctx) {
         // ----- القائمة (اليمين)
         val menuRight = w - pad
         val menuLeft = menuRight - menuW
-        val rowH = dp(31f)
+        // كل الأسطر يجب أن تظهر: إن زاد عددها نصغّر ارتفاعها بدل أن تخرج عن اللوحة
+        val rowGap = dp(3f)
+        val rowH = min(dp(31f), (h - dp(34f) - top) / rows.size - rowGap)
         rows.forEachIndexed { i, r ->
-            val y = top + i * (rowH + dp(3f))
+            val y = top + i * (rowH + rowGap)
             rect.set(menuLeft, y, menuRight, y + rowH)
             if (i == sel) {
                 paint.style = Paint.Style.FILL
@@ -398,9 +377,9 @@ class PanelView(ctx: Context) : View(ctx) {
                 paint.color = 0x14FFFFFF
                 c.drawRoundRect(rect, dp(12f), dp(12f), paint)
             }
-            drawText(c, r.label, menuRight - dp(14f), y + dp(21f), 16f, Color.WHITE, true)
+            drawText(c, r.label, menuRight - dp(14f), y + rowH * 0.68f, 16f, Color.WHITE, true)
             val v = fit(r.value(), menuW * 0.5f, 15f)
-            drawText(c, v, menuLeft + dp(14f), y + dp(21f), 15f, GOLD, false)
+            drawText(c, v, menuLeft + dp(14f), y + rowH * 0.68f, 15f, GOLD, false)
         }
 
         if (dd > 0) drawDropdown(c, menuLeft, menuRight, top, h)

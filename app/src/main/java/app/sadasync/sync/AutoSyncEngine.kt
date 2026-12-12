@@ -839,7 +839,7 @@ class AutoSyncEngine(
                 break
             }
         }
-        note("تأخير الصورة صار ${r.appliedMs / 1000.0} ث (" + (if (control.lastViaDirect) "أمر مباشر" else "قائمة الريسيفر") + ")")
+        note("تأخير الصورة صار ${r.appliedMs / 1000.0} ث (" + (if (control.lastViaDirect) "أمر مباشر" else "قائمة الريسيفر" + control.direct.lastReason.let { if (it.isEmpty()) "" else " — $it" }) + ")")
     }
 
     // اختبار الإيقاف المؤقت من شاشة التشخيص: يعمل في نطاق المحرك كي لا يُلغى إذا تغيّرت الشاشة
