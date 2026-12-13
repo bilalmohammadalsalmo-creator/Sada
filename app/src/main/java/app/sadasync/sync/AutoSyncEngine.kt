@@ -66,7 +66,10 @@ class AutoSyncEngine(
         private const val REPAIR_BUDGET_MS = 2_000
         private const val SMALL_LATE_MS = 1_500
         /** أقصى تأخير للصورة تضبطه المزامنة التلقائية بنفسها (اليدوي بالأسهم يبقى حتى 60 ث). */
-        private const val AUTO_VIDEO_MAX_MS = 40_000
+        private const val AUTO_VIDEO_MAX_MS = 60_000
+        /** فرق صوتية أكبر من هذا غالبًا ذاكرة مؤقتة عالقة بالبث: نجرّب تحديث الصوتية قبل تجميد الصورة. */
+        private const val BIG_LATE_MS = 20_000
+        private const val BIG_LATE_REFRESHES = 2
         private const val STEP_EVERY_TICKS = 2
         private const val MEASURE_LIMIT_NS = 180_000_000_000L
         private const val REPAIR_NS = 600_000_000_000L
@@ -145,6 +148,8 @@ class AutoSyncEngine(
     @Volatile
     private var repairUntilNs = 0L
     private var repairRefreshes = 0
+    private var bigRefreshes = 0
+    private var lastBigRefreshNs = 0L
     /** أقصى ما نسمح به لزيادة تأخير الصورة بعد الانقطاعات (فروق صغيرة فقط) منذ بدء المباراة أو تغيير القناة. */
     private var repairBudgetMs = REPAIR_BUDGET_MS
     private var lastRepairRefreshNs = 0L
@@ -357,7 +362,7 @@ class AutoSyncEngine(
             want = false
             mark("توقف: لم يجد تطابقًا")
         }
-        if (locked) { afterChannelChange = false; repairUntilNs = 0L; repairRefreshes = 0 }
+        if (locked) { afterChannelChange = false; repairUntilNs = 0L; repairRefreshes = 0; bigRefreshes = 0 }
         // بعد تغيير القناة: إن لم نجد صوتًا مشتركًا نكتم التعليق (لا نتركه فوق مباراة ثانية) ونعيد المحاولة كل فترة
         if (voiceHeldByApp && now - heldSinceNs > 1_500_000_000L && pc.ui.value.myAudio) voiceHeldByApp = false // المستخدم أعاده بنفسه
         if (holdOn && playing && gaveUp && afterChannelChange && !voiceHeldByApp) {
@@ -451,6 +456,7 @@ class AutoSyncEngine(
         wasLocked = false
         repairUntilNs = 0L
         repairRefreshes = 0
+        bigRefreshes = 0
         repairBudgetMs = REPAIR_BUDGET_MS
         softSynced = false
     }
@@ -770,9 +776,23 @@ class AutoSyncEngine(
                         // ننتظر نتيجة التحديث السابق قبل أي قرار
                         synchronized(brain) { brain.onApplyFailed(now, "ينتظر نتيجة تحديث الصوتية") }
                     }
+                } else if (!repair && a.rawOffsetMs > BIG_LATE_MS && bigRefreshes < BIG_LATE_REFRESHES) {
+                    // فرق كبير جدًا (نحو 40 ث): تأخير الصورة بهذا القدر يجمّدها قرابة دقيقة، فنجرّب أولًا تحديث الصوتية (ترجع للبث الحي)
+                    val now = System.nanoTime()
+                    if (now - lastBigRefreshNs > 8_000_000_000L) {
+                        bigRefreshes++
+                        lastBigRefreshNs = now
+                        note("فرق كبير ${a.rawOffsetMs / 1000} ث: تحديث الصوتية قبل لمس الصورة ($bigRefreshes/$BIG_LATE_REFRESHES)")
+                        mark("فرق كبير: تحديث الصوتية ($bigRefreshes/$BIG_LATE_REFRESHES)")
+                        detail("فرق كبير ${a.rawOffsetMs} م.ث: تحديث الصوتية ($bigRefreshes/$BIG_LATE_REFRESHES) قبل تأخير الصورة")
+                        pc.refresh()
+                        synchronized(brain) { brain.onAudioShifted(System.nanoTime()) }
+                    } else {
+                        synchronized(brain) { brain.onApplyFailed(now, "ينتظر نتيجة تحديث الصوتية") }
+                    }
                 } else if (absoluteVideo()) {
                     // وصلنا هنا بعد 3 تحديثات والفرق ثابت: هو الفرق الحقيقي لا أثر انقطاع، فنضبط الصورة (بحد 40 ث)
-                    if (repair && !small) mark("الفرق ثابت بعد 3 تحديثات: ضبط الصورة")
+                    if (repair && !small) mark("الفرق ثابت بعد التحديثات: ضبط الصورة")
                     if (small) repairBudgetMs -= a.rawOffsetMs else repairUntilNs = 0L // تأخير صوتنا لا يكفي: لا بد من الصورة
                     var step = DelayPlan.late(a.rawOffsetMs, a.ms, have, prefs.videoDelayMs, true)
                     // تطابق الصورة والصوت معًا: نحسب تأخير صوتنا المتوقع مع تغيير الصورة (فقط حين يكون تأخير الصورة صفرًا،
