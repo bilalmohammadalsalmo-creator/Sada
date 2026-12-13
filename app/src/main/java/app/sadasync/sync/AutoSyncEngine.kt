@@ -661,7 +661,7 @@ class AutoSyncEngine(
                     detail("◄ الباقي بعد تعديل الصورة: ${b.offsetMs} م.ث (موجب = صوتك لسا متأخر، سالب = سبق). $residualNote")
                     // الباقي الكبير بعد أمر مباشر = نقص (أو زيادة) ثابت في تنفيذ الريسيفر: نتعلّمه كي يصيب الأمر التالي من أول مرة
                     val rem = b.offsetMs ?: 0
-                    if (control.lastViaDirect && !stepInRepair && abs(rem) in 400..6_000 && b.z >= 12f) {
+                    if (false && control.lastViaDirect && !stepInRepair && abs(rem) in 400..6_000 && b.z >= 12f) {
                         val old = prefs.directBiasMs
                         prefs.directBiasMs = old + rem
                         detail("تصحيح الأمر المباشر: الإضافة صارت ${prefs.directBiasMs} م.ث (كانت $old)")

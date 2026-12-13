@@ -221,7 +221,9 @@ class DirectDelay(
         }
         lastReason = ""
         // الأمر ينفَّذ بأقل من المطلوب بمقدار ثابت تقريبًا [Prefs.directBiasMs]، فنزيده (الصفر يبقى صفرًا)
-        val bias = if (totalMs <= 0) 0 else prefs.directBiasMs
+        // القياسات: الريسيفر ينقص ≈3 ث عند البدء من صفر أو عند تقليل التأخير، ولا ينقص عند الزيادة فوق تأخير موجود
+        val cur = prefs.videoDelayMs
+        val bias = if (totalMs <= 0) 0 else if (cur > 0 && totalMs > cur) 0 else 3000
         val units = (((totalMs + bias) + unit - 1) / unit).coerceIn(0, 60_000 / unit)
         try {
             send(port, prefs.directModule, 118, units.toString())
