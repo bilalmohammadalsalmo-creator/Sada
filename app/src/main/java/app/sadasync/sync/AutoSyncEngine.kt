@@ -148,6 +148,10 @@ class AutoSyncEngine(
     @Volatile
     private var repairUntilNs = 0L
     private var repairRefreshes = 0
+    /** عدد مرات تغيير الصورة خلال انقطاع واحد (الحد: مرة) */
+    private var repairPicMoves = 0
+    private var postCutUntilNs = 0L
+    private var stepInRepair = false
     private var bigRefreshes = 0
     private var lastBigRefreshNs = 0L
     /** أقصى ما نسمح به لزيادة تأخير الصورة بعد الانقطاعات (فروق صغيرة فقط) منذ بدء المباراة أو تغيير القناة. */
@@ -362,7 +366,7 @@ class AutoSyncEngine(
             want = false
             mark("توقف: لم يجد تطابقًا")
         }
-        if (locked) { afterChannelChange = false; repairUntilNs = 0L; repairRefreshes = 0; bigRefreshes = 0 }
+        if (locked) { afterChannelChange = false; repairUntilNs = 0L; repairRefreshes = 0; repairPicMoves = 0; bigRefreshes = 0 }
         // بعد تغيير القناة: إن لم نجد صوتًا مشتركًا نكتم التعليق (لا نتركه فوق مباراة ثانية) ونعيد المحاولة كل فترة
         if (voiceHeldByApp && now - heldSinceNs > 1_500_000_000L && pc.ui.value.myAudio) voiceHeldByApp = false // المستخدم أعاده بنفسه
         if (holdOn && playing && gaveUp && afterChannelChange && !voiceHeldByApp) {
@@ -456,6 +460,8 @@ class AutoSyncEngine(
         wasLocked = false
         repairUntilNs = 0L
         repairRefreshes = 0
+        repairPicMoves = 0
+        postCutUntilNs = 0L
         bigRefreshes = 0
         repairBudgetMs = REPAIR_BUDGET_MS
         softSynced = false
@@ -551,7 +557,7 @@ class AutoSyncEngine(
         if (!running) return
         mark("تحميل أو انقطاع في الصوتية")
         if (wasLocked) restartSyncClock() // مزامنة جديدة: العدّاد من الأول
-        if ((wasLocked || (videoTrusted && prefs.videoDelayMs > 0)) && !afterChannelChange) repairUntilNs = System.nanoTime() + REPAIR_NS
+        if ((wasLocked || (videoTrusted && prefs.videoDelayMs > 0)) && !afterChannelChange) { repairUntilNs = System.nanoTime() + REPAIR_NS; postCutUntilNs = System.nanoTime() + 1_800_000_000_000L }
         if (measuring && needCalib) restartCalibration()
         allowMeasuring()
         synchronized(brain) { brain.onExternalRestart(System.nanoTime()) }
@@ -655,7 +661,7 @@ class AutoSyncEngine(
                     detail("◄ الباقي بعد تعديل الصورة: ${b.offsetMs} م.ث (موجب = صوتك لسا متأخر، سالب = سبق). $residualNote")
                     // الباقي الكبير بعد أمر مباشر = نقص (أو زيادة) ثابت في تنفيذ الريسيفر: نتعلّمه كي يصيب الأمر التالي من أول مرة
                     val rem = b.offsetMs ?: 0
-                    if (control.lastViaDirect && abs(rem) in 400..6_000 && b.z >= 12f) {
+                    if (control.lastViaDirect && !stepInRepair && abs(rem) in 400..6_000 && b.z >= 12f) {
                         val old = prefs.directBiasMs
                         prefs.directBiasMs = old + rem
                         detail("تصحيح الأمر المباشر: الإضافة صارت ${prefs.directBiasMs} م.ث (كانت $old)")
@@ -754,7 +760,7 @@ class AutoSyncEngine(
         val small = repair && a is SyncBrain.Action.DelayVideo && a.rawOffsetMs <= SMALL_LATE_MS && repairBudgetMs >= a.rawOffsetMs
         when (a) {
             is SyncBrain.Action.DelayAudio -> {
-                val step = if (absoluteVideo() && !repair) {
+                val step = if (absoluteVideo() && !repair && System.nanoTime() >= postCutUntilNs) {
                     DelayPlan.early(a.ms, have, prefs.videoDelayMs, true)
                 } else null
                 if (step is DelayPlan.Step.Video) applyVideo(step)
@@ -767,15 +773,15 @@ class AutoSyncEngine(
                 } else if (repair && have > 0) {
                     // بعد انقطاع الصوتية: نقلّل ما نستطيع من تأخير صوتنا ولا نلمس الصورة
                     applyAudioDelta(-have, "الصوتية عادت متأخرة: صوتك صار بلا تأخير")
-                } else if (repair && !small && repairRefreshes < 3) {
+                } else if (repair && !small && (repairRefreshes < 3 || (repairPicMoves >= 1 && repairRefreshes < 8))) {
                     // بعد انقطاع الصوتية نجرّب أولًا التحديث التلقائي للصوتية (كما لو ضغطت التحديث بنفسك) دون لمس الصورة
                     val now = System.nanoTime()
-                    if (now - lastRepairRefreshNs > 6_000_000_000L) {
+                    if (now - lastRepairRefreshNs > (if (repairRefreshes < 3) 6_000_000_000L else 15_000_000_000L)) {
                         repairRefreshes++
                         lastRepairRefreshNs = now
-                        note("الصوتية عادت متأخرة ${a.rawOffsetMs} م.ث: تحديث تلقائي للصوتية ($repairRefreshes/3)")
-                        mark("تحديث تلقائي للصوتية ($repairRefreshes/3)")
-                        detail("تحديث تلقائي ($repairRefreshes/3): الفرق ${a.rawOffsetMs} م.ث")
+                        note("الصوتية عادت متأخرة ${a.rawOffsetMs} م.ث: تحديث تلقائي للصوتية ($repairRefreshes)")
+                        mark("تحديث تلقائي للصوتية ($repairRefreshes)")
+                        detail("تحديث تلقائي ($repairRefreshes): الفرق ${a.rawOffsetMs} م.ث")
                         pc.refresh()
                         // الدماغ بحالة «يعدّل»: لولا هذا السطر يتجاهل كل القياسات التالية ويتجمّد بلا نهاية
                         synchronized(brain) { brain.onAudioShifted(System.nanoTime()) }
@@ -797,10 +803,17 @@ class AutoSyncEngine(
                     } else {
                         synchronized(brain) { brain.onApplyFailed(now, "ينتظر نتيجة تحديث الصوتية") }
                     }
+                } else if (repair && !small && repairPicMoves >= 1) {
+                    // بعد انقطاع: سبق وعدّلنا الصورة مرة، لا نلمسها ثانية؛ نتوقف ونترك المستخدم يقرّر
+                    note("بعد الانقطاع لم يتطابق حتى بعد تحديثات الصوتية وتعديل واحد للصورة: توقفت عن لمس الصورة")
+                    detail("تثبيت: لا تعديل ثانٍ للصورة بعد الانقطاع (الفرق ${a.rawOffsetMs} م.ث)")
+                    synchronized(brain) { brain.onApplyFailed(System.nanoTime(), "لا تعديل ثانٍ للصورة بعد الانقطاع") }
                 } else if (absoluteVideo()) {
                     // وصلنا هنا بعد 3 تحديثات والفرق ثابت: هو الفرق الحقيقي لا أثر انقطاع، فنضبط الصورة (بحد 40 ث)
                     if (repair && !small) mark("الفرق ثابت بعد التحديثات: ضبط الصورة")
-                    if (small) repairBudgetMs -= a.rawOffsetMs else repairUntilNs = 0L // تأخير صوتنا لا يكفي: لا بد من الصورة
+                    stepInRepair = repair
+                    if (repair && !small) repairPicMoves++
+                    if (small) repairBudgetMs -= a.rawOffsetMs else if (!repair) repairUntilNs = 0L // تأخير صوتنا لا يكفي: لا بد من الصورة
                     var step = DelayPlan.late(a.rawOffsetMs, a.ms, have, prefs.videoDelayMs, true)
                     // تطابق الصورة والصوت معًا: نحسب تأخير صوتنا المتوقع مع تغيير الصورة (فقط حين يكون تأخير الصورة صفرًا،
                     // فالرقم موثوق) ليأتي التعليق صحيحًا من أول مرة، والقياس التالي يصحّح الباقي
