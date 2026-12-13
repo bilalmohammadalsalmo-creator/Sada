@@ -220,11 +220,13 @@ class DirectDelay(
             return@withContext null
         }
         lastReason = ""
-        val units = ((totalMs + unit - 1) / unit).coerceIn(0, 60_000 / unit)
+        // الأمر ينفَّذ بأقل من المطلوب بمقدار ثابت تقريبًا [Prefs.directBiasMs]، فنزيده (الصفر يبقى صفرًا)
+        val bias = if (totalMs <= 0) 0 else prefs.directBiasMs
+        val units = (((totalMs + bias) + unit - 1) / unit).coerceIn(0, 60_000 / unit)
         try {
             send(port, prefs.directModule, 118, units.toString())
-            AppLog.d("direct delay sent: $units x ${unit}ms")
-            units * unit
+            AppLog.d("direct delay sent: $units x ${unit}ms (wanted $totalMs, bias $bias)")
+            (units * unit - bias).coerceAtLeast(0)
         } catch (e: Exception) {
             AppLog.d("direct delay failed: $e")
             lastReason = "فشل الإرسال: ${e.message}"
