@@ -1058,7 +1058,7 @@ class AutoSyncEngine(
     }
 
     /**
-     * يوقف التقاط Echo مؤقتًا ليتركه لتطبيق آخر (مثل ZHE يحتاج المصدر نفسه، وإلا تظهر «Address already in use»).
+     * يوقف التقاط Echo مؤقتًا ليتركه لتطبيق آخر (يحتاج المصدر نفسه، وإلا تظهر «Address already in use»).
      * يُستأنف تلقائيًا بعد [ms] ما دامت المزامنة مفعّلة.
      */
     fun releaseCaptureFor(ms: Long) {

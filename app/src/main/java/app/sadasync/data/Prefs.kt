@@ -10,6 +10,10 @@ class Prefs(ctx: Context) {
         const val CONTROL_ROOT = 1
         const val CONTROL_ADB = 2
         const val CONTROL_MEDIA = 3
+
+        const val DEF_OPEN_APP_KEY = KeyEvent.KEYCODE_MEDIA_REWIND
+        const val DEF_VOICE_MUTE_KEY = KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
+        const val DEF_REFRESH_AUDIO_KEY = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
     }
 
     private val sp = ctx.getSharedPreferences("sada", Context.MODE_PRIVATE)
@@ -125,15 +129,25 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("vol_keys_app", true)
         set(v) = sp.edit().putBoolean("vol_keys_app", v).apply()
 
-    /** زر يكتم/يُسمع التعليق الخارجي وحده (0 = غير محدد). */
+    /** زر فتح التطبيق من أي مكان (0 = معطّل). الافتراضي: زر الترجيع للخلف في الريموت. */
+    var openAppKey: Int
+        get() = sp.getInt("open_app_key", DEF_OPEN_APP_KEY)
+        set(v) = sp.edit().putInt("open_app_key", v).apply()
+
+    /** زر يكتم/يُسمع التعليق الخارجي وحده (0 = معطّل). الافتراضي: زر التقديم للأمام. */
     var voiceMuteKey: Int
-        get() = sp.getInt("voice_mute_key", 0)
+        get() = sp.getInt("voice_mute_key", DEF_VOICE_MUTE_KEY)
         set(v) = sp.edit().putInt("voice_mute_key", v).apply()
 
-    /** زر يحدّث الصوتية الشغّالة (0 = غير محدد). */
+    /** زر يحدّث الصوتية الشغّالة (0 = معطّل). الافتراضي: تشغيل/إيقاف. */
     var refreshAudioKey: Int
-        get() = sp.getInt("refresh_audio_key", 0)
+        get() = sp.getInt("refresh_audio_key", DEF_REFRESH_AUDIO_KEY)
         set(v) = sp.edit().putInt("refresh_audio_key", v).apply()
+
+    /** يعيد أزرار الريموت الأربعة إلى قيمها الافتراضية. */
+    fun resetKeys() {
+        sp.edit().remove("trigger_key").remove("open_app_key").remove("voice_mute_key").remove("refresh_audio_key").apply()
+    }
 
     /** التقاط صوت القناة عبر Echo (يتطلب وصول الريسيفر). */
     var captureEcho: Boolean

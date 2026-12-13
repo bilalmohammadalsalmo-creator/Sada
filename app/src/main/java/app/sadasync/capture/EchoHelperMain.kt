@@ -19,7 +19,7 @@ import kotlin.math.sqrt
 /**
  * عملية مساعدة تُشغَّل عبر app_process بصلاحية shell (UID 2000).
  * تسجّل مصدر Echo-reference (1997) أي ما يخرج من الريسيفر فعليًا، وتطبع تقريرًا عن مستواه.
- * الأسلوب نفسه الذي يستخدمه ZHE (مصدر تسجيل داخلي لا يتيحه الـSDK العام).
+ * مصدر تسجيل داخلي لا يتيحه الـSDK العام.
  */
 object EchoHelperMain {
 
@@ -258,7 +258,7 @@ object EchoHelperMain {
     }
 
     /**
-     * يستكشف واجهة Amlogic TvControlManager (كما يفعل ZHE) ويختبر كتم صوت القناة قبل المزج:
+     * يستكشف واجهة Amlogic TvControlManager ويختبر كتم صوت القناة قبل المزج:
      * يقيس مستوى الخرج قبل/بعد الاستدعاء بالقيمتين 1 و0، ثم يُعيد الصوت للحالة المسموعة.
      */
     private fun tvTest(ctx: Context) {

@@ -24,7 +24,7 @@ import app.sadasync.study.AppStudy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** بطاقة دراسة تطبيق آخر (ZHE / Ben10): اختيار التطبيق، نسخ ملفه، تسجيل عمله، وتنزيل النتيجة. */
+/** بطاقة فحص تطبيق مثبّت على الريسيفر: اختيار التطبيق، تسجيل عمله، وتنزيل النتيجة. */
 @Composable
 fun StudyCard() {
     val study = App.instance.study
@@ -39,12 +39,12 @@ fun StudyCard() {
     }
 
     SadaCard(Modifier.fillMaxWidth()) {
-        Text("دراسة تطبيق ثاني (ZHE / Ben10)", style = MaterialTheme.typography.titleMedium)
+        Text("أدوات المطوّر: فحص تطبيق مثبّت", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(
             "1) اختر التطبيق من القائمة.\n" +
                 "2) اضغط «انسخ ملف التطبيق».\n" +
-                "3) اضغط «ابدأ التسجيل»، وفي التطبيق الآخر: شغّل المزامنة وانتظر حتى تتطابق، " +
+                "3) اضغط «ابدأ التسجيل»، وفي التطبيق المختار: شغّل المزامنة وانتظر حتى تتطابق، " +
                 "ثم اقطع الصوتية 20 ثانية وأعدها، ثم اضغط زر الكتم مرتين بينهما 10 ثوانٍ، واتركه دقيقتين.\n" +
                 "4) ارجع إلى هنا واضغط «أوقف التسجيل»، ثم «تنزيل على الموبايل».\n" +
                 "ملفات الريسيفر وحدها: اضغط «انسخ ملفات الريسيفر» ثم «تنزيل على الموبايل».\n" +

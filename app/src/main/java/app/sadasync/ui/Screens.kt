@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -79,6 +80,7 @@ import app.sadasync.data.SupportReporter
 import app.sadasync.epg.TvGuide
 import app.sadasync.data.SourceGroups
 import app.sadasync.overlay.PanelAccessibilityService
+import app.sadasync.data.AutoUpdater
 import app.sadasync.data.UpdateChecker
 import app.sadasync.data.UpdateInfo
 import app.sadasync.sync.CaptureHolder
@@ -98,6 +100,7 @@ private val TABS = listOf(
     NavItem("الرئيسية", SadaIcon.Home),
     NavItem("المكتبة", SadaIcon.Library),
     NavItem("الإعدادات", SadaIcon.Settings),
+    NavItem("الأذونات", SadaIcon.Shield),
     NavItem("التشخيص", SadaIcon.Pulse),
     NavItem("الدعم", SadaIcon.Support),
 )
@@ -163,7 +166,7 @@ fun MainScreen() {
                     // الصفحة تتبدّل عند الوقوف على التبويب (بعد لحظة قصيرة حتى لا تُثقل الحركة السريعة)
                     LaunchedEffect(focused) {
                         if (focused) {
-                            delay(120)
+                            delay(220)
                             tab = i
                         }
                     }
@@ -189,7 +192,8 @@ fun MainScreen() {
                 0 -> HomeTab()
                 1 -> LibraryTab()
                 2 -> SettingsTab()
-                3 -> DiagnosticsTab()
+                3 -> PermissionsTab()
+                4 -> DiagnosticsTab()
                 else -> SupportTab()
             }
         }
@@ -198,7 +202,7 @@ fun MainScreen() {
 
 // ---------------------------------------------------------------- الرئيسية
 
-private fun isAccessibilityEnabled(ctx: Context): Boolean {
+internal fun isAccessibilityEnabled(ctx: Context): Boolean {
     val cn = ComponentName(ctx, PanelAccessibilityService::class.java)
     val enabled = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
         ?: return false
@@ -214,6 +218,13 @@ private val reservedKeys = setOf(
 )
 
 private fun keyName(code: Int) = KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_")
+
+private fun keyLabel(code: Int) = if (code == 0) "معطّل" else when (code) {
+    KeyEvent.KEYCODE_MEDIA_REWIND -> "ترجيع للخلف"
+    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "تقديم للأمام"
+    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "تشغيل/إيقاف"
+    else -> keyName(code)
+}
 
 private fun fmtDelay(ms: Int) = String.format(Locale.US, "%+.1f", ms / 1000.0)
 
@@ -251,7 +262,7 @@ private fun StatusTile(
 }
 
 @Composable
-private fun StatusRow(label: String, ok: Boolean, action: (@Composable () -> Unit)? = null) {
+internal fun StatusRow(label: String, ok: Boolean, action: (@Composable () -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -618,10 +629,12 @@ private fun SettingsTab() {
     var pauseKey by remember { mutableIntStateOf(prefs.pauseKey) }
     var resumeKey by remember { mutableIntStateOf(prefs.resumeKey) }
     var calib by remember { mutableIntStateOf(prefs.calibMs) }
+    var openKey by remember { mutableIntStateOf(prefs.openAppKey) }
     var voiceKey by remember { mutableIntStateOf(prefs.voiceMuteKey) }
     var refreshKey by remember { mutableIntStateOf(prefs.refreshAudioKey) }
-    // 0 = لا شيء، 1 = زر فتح اللوحة، 2 = زر الإيقاف المؤقت، 3 = زر الاستئناف، 4 = زر كتم التعليق، 5 = زر تحديث الصوتية
+    // 0 = لا شيء، 1 = زر فتح اللوحة، 2 = زر الإيقاف المؤقت، 3 = زر الاستئناف، 4 = زر كتم التعليق، 5 = زر تحديث الصوتية، 6 = زر فتح التطبيق
     var learning by remember { mutableIntStateOf(0) }
+    var keyMsg by remember { mutableStateOf("") }
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PageHeader(SadaIcon.Settings, "الإعدادات")
@@ -704,42 +717,70 @@ private fun SettingsTab() {
             TvButton("تصفير", icon = SadaIcon.Refresh) { calib = 0; prefs.calibMs = 0 }
         }
 
-        SectionLabel("اللوحة والريموت")
-        ValueRow("زر فتح اللوحة", keyName(trigger), "ضغطتان سريعتان. اضغط ثم اختر زرًا") { learning = 1 }
+        SectionLabel("أزرار الريموت")
+        Text("كل زر يؤدي وظيفة واحدة، وتقدر تغيّره أو تعطّله. الأزرار أدناه تعمل أثناء مشاهدة القناة.", color = Muted, fontSize = 17.sp)
+        ValueRow("زر فتح اللوحة", keyName(trigger), "ضغطتان سريعتان تفتحان اللوحة فوق القناة") { keyMsg = ""; learning = 1 }
+        ValueRow(
+            "زر فتح التطبيق",
+            keyLabel(openKey),
+            "يفتح صدى في أي وقت. الافتراضي: زر الترجيع للخلف",
+        ) { keyMsg = ""; learning = 6 }
         ValueRow(
             "زر كتم التعليق الخارجي",
-            if (voiceKey == 0) "غير محدد" else keyName(voiceKey),
-            "اضغط ثم اختر زرًا. زر الكتم العادي في الريموت يبقى لصوت القناة",
-        ) { learning = 4 }
+            keyLabel(voiceKey),
+            "يكتم التعليق وحده. الافتراضي: زر التقديم للأمام. زر الكتم العادي يبقى لصوت القناة",
+        ) { keyMsg = ""; learning = 4 }
         ValueRow(
             "زر تحديث الصوتية",
-            if (refreshKey == 0) "غير محدد" else keyName(refreshKey),
-            "اختصار يعيد تحميل الصوتية الشغّالة. اضغط ثم اختر زرًا",
-        ) { learning = 5 }
+            keyLabel(refreshKey),
+            "يعيد تحميل الصوتية الشغّالة. الافتراضي: تشغيل/إيقاف (أثناء التعليق فقط)",
+        ) { keyMsg = ""; learning = 5 }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TvButton("استرجاع الأزرار الافتراضية", icon = SadaIcon.Refresh) {
+                prefs.resetKeys()
+                trigger = prefs.triggerKey; openKey = prefs.openAppKey
+                voiceKey = prefs.voiceMuteKey; refreshKey = prefs.refreshAudioKey
+                keyMsg = "رجعت الأزرار الافتراضية"
+            }
+            TvButton("تعطيل أزرار الاختصار الثلاثة", icon = SadaIcon.Cross) {
+                prefs.openAppKey = 0; prefs.voiceMuteKey = 0; prefs.refreshAudioKey = 0
+                openKey = 0; voiceKey = 0; refreshKey = 0
+                keyMsg = "عُطّلت. اضغط أي صف لتعيين زر جديد"
+            }
+        }
+        if (keyMsg.isNotEmpty()) Text(keyMsg, color = Accent, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         ValueRow("التوقيت الحالي لصوتك", "${fmtDelay(ui.delayMs)} ث", "اضغط للتصفير") { app.player.setDelay(0) }
         Spacer(Modifier.height(24.dp))
     }
 
     if (learning != 0) {
         KeyLearnDialog(
-            onKey = {
-                when (learning) {
-                    1 -> { prefs.triggerKey = it; trigger = it }
-                    2 -> { prefs.pauseKey = it; pauseKey = it }
-                    3 -> { prefs.resumeKey = it; resumeKey = it }
-                    // أزرار الصوت والتنقل وزر فتح اللوحة محجوزة
-                    else -> if (it != prefs.triggerKey && it !in reservedKeys) {
-                        // الزر الواحد لوظيفة واحدة
-                        if (learning == 4) {
-                            prefs.voiceMuteKey = it; voiceKey = it
-                            if (refreshKey == it) { prefs.refreshAudioKey = 0; refreshKey = 0 }
+            onKey = { code ->
+                val what = learning
+                learning = 0
+                when {
+                    what == 2 -> { prefs.pauseKey = code; pauseKey = code }
+                    what == 3 -> { prefs.resumeKey = code; resumeKey = code }
+                    // أزرار الصوت والتنقل محجوزة
+                    code in reservedKeys -> keyMsg = "هذا الزر محجوز (صوت أو اتجاهات). اختر زرًا آخر"
+                    else -> {
+                        // الزر الواحد لوظيفة واحدة: نفك ارتباطه من أي وظيفة أخرى
+                        if (what != 1 && code == prefs.triggerKey) {
+                            keyMsg = "هذا الزر لفتح اللوحة. غيّره أولًا أو اختر زرًا آخر"
                         } else {
-                            prefs.refreshAudioKey = it; refreshKey = it
-                            if (voiceKey == it) { prefs.voiceMuteKey = 0; voiceKey = 0 }
+                            if (what != 6 && openKey == code) { prefs.openAppKey = 0; openKey = 0 }
+                            if (what != 4 && voiceKey == code) { prefs.voiceMuteKey = 0; voiceKey = 0 }
+                            if (what != 5 && refreshKey == code) { prefs.refreshAudioKey = 0; refreshKey = 0 }
+                            when (what) {
+                                1 -> { prefs.triggerKey = code; trigger = code }
+                                4 -> { prefs.voiceMuteKey = code; voiceKey = code }
+                                5 -> { prefs.refreshAudioKey = code; refreshKey = code }
+                                6 -> { prefs.openAppKey = code; openKey = code }
+                            }
+                            keyMsg = "تم: ${keyName(code)}"
                         }
                     }
                 }
-                learning = 0
             },
             onDismiss = { learning = 0 },
         )
@@ -749,7 +790,7 @@ private fun SettingsTab() {
 // ---------------------------------------------------------------- التشخيص
 
 /** يجرّب فتح شاشات الإعدادات بالترتيب؛ بعض واجهات الريسيفرات تحذف بعضها. يعيد true عند أول نجاح. */
-private fun openFirst(ctx: Context, intents: List<Intent>): Boolean {
+internal fun openFirst(ctx: Context, intents: List<Intent>): Boolean {
     for (i in intents) {
         try {
             ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -762,14 +803,14 @@ private fun openFirst(ctx: Context, intents: List<Intent>): Boolean {
 
 private fun comp(pkg: String, cls: String) = Intent().setComponent(ComponentName(pkg, cls))
 
-private fun aboutIntents() = listOf(
+internal fun aboutIntents() = listOf(
     Intent(Settings.ACTION_DEVICE_INFO_SETTINGS),
     comp("com.android.tv.settings", "com.android.tv.settings.about.AboutActivity"),
     comp("com.android.settings", "com.android.settings.Settings\$DeviceInfoSettingsActivity"),
     Intent(Settings.ACTION_SETTINGS),
 )
 
-private fun developerIntents() = listOf(
+internal fun developerIntents() = listOf(
     Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
     comp("com.android.tv.settings", "com.android.tv.settings.system.development.DevelopmentActivity"),
     comp("com.android.settings", "com.android.settings.Settings\$DevelopmentSettingsDashboardActivity"),
@@ -856,25 +897,6 @@ private fun DiagnosticsTab() {
         }
 
         SadaCard(Modifier.fillMaxWidth()) {
-            val granting by app.autoSync.control.granting.collectAsState()
-            val grantRes by app.autoSync.control.grantResult.collectAsState()
-            Text("طلب وصول الريسيفر", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "يبحث تلقائيًا عن منفذ التصحيح في الريسيفر (بدون تحديد منفذ) ويطلب موافقتك. عند ظهور نافذة على الشاشة اختر «السماح دائمًا».",
-                color = Muted, fontSize = 17.sp,
-            )
-            Spacer(Modifier.height(12.dp))
-            TvButton(if (granting) "جارٍ البحث…" else "طلب وصول الريسيفر", primary = true, icon = SadaIcon.Settings) {
-                app.autoSync.control.startGrant()
-            }
-            if (grantRes.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Text(grantRes, color = Muted, fontSize = 16.sp)
-            }
-        }
-
-        SadaCard(Modifier.fillMaxWidth()) {
             val probing by app.autoSync.control.probing.collectAsState()
             val probeRes by app.autoSync.control.probeResult.collectAsState()
             Text("فحص الريسيفر", style = MaterialTheme.typography.titleMedium)
@@ -914,33 +936,6 @@ private fun DiagnosticsTab() {
         }
 
         SadaCard(Modifier.fillMaxWidth()) {
-            val ctx = LocalContext.current
-            var devMsg by remember { mutableStateOf("") }
-            Text("تفعيل خيارات المطوّر", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "1) اضغط «فتح حول الجهاز» ثم اضغط 7 مرات متتالية على «رقم البناء / Build number / رقم الإصدار» حتى تظهر رسالة «أنت الآن مطوّر».\n" +
-                    "2) ارجع واضغط «فتح خيارات المطوّر» ثم فعّل «تصحيح USB» و«التصحيح اللاسلكي».",
-                color = Muted, fontSize = 17.sp,
-            )
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TvButton("فتح حول الجهاز", icon = SadaIcon.Settings) {
-                    devMsg = if (openFirst(ctx, aboutIntents())) ""
-                    else "تعذّر فتح الإعدادات من التطبيق. افتحها من الريسيفر يدويًا"
-                }
-                TvButton("فتح خيارات المطوّر", primary = true, icon = SadaIcon.Settings) {
-                    devMsg = if (openFirst(ctx, developerIntents())) ""
-                    else "خيارات المطوّر غير مفعّلة بعد (نفّذ الخطوة 1) أو لا تدعمها واجهة الريسيفر"
-                }
-            }
-            if (devMsg.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Text(devMsg, color = Gold, fontWeight = FontWeight.Bold)
-            }
-        }
-
-        SadaCard(Modifier.fillMaxWidth()) {
             Text("آخر السجلات", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
             Text(log.ifEmpty { "—" }, style = MaterialTheme.typography.bodySmall, color = Muted)
@@ -955,6 +950,11 @@ private fun KeyLearnDialog(onKey: (Int) -> Unit, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) {
         delay(200)
         runCatching { fr.requestFocus() }
+    }
+    // طوال فتح النافذة لا تلتقط خدمة الوصول أي زر، فيصل الزر المختار إلى هنا حتى لو كان مرتبطًا بوظيفة
+    DisposableEffect(Unit) {
+        PanelAccessibilityService.learningKeys = true
+        onDispose { PanelAccessibilityService.learningKeys = false }
     }
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(24.dp), color = Surf1) {
@@ -993,42 +993,35 @@ private fun SupportTab() {
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
     var problem by remember { mutableIntStateOf(0) }
     var note by remember { mutableStateOf("") }
-    val wa = BuildConfig.SUPPORT_WHATSAPP
+    var updating by remember { mutableStateOf(false) }
     val tg = BuildConfig.SUPPORT_TELEGRAM
+    // عند فتح الصفحة نتحقق بصمت، فيظهر زر «تنزيل وتثبيت» جاهزًا إن وُجد تحديث
+    LaunchedEffect(Unit) {
+        runCatching { UpdateChecker.check() }.getOrNull()?.let {
+            update = it
+            msg = "يوجد إصدار جديد ${it.versionName}"
+        }
+    }
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PageHeader(SadaIcon.Support, "الدعم والتحديث")
 
-        // تواصل مباشر: امسح الرمز بهاتفك
-        if (wa.isNotEmpty() || tg.isNotEmpty()) {
+        // تواصل مباشر عبر بوت تيليغرام: امسح الرمز بهاتفك
+        if (tg.isNotEmpty()) {
             SadaCard(Modifier.fillMaxWidth()) {
                 Text("تواصل معنا", style = MaterialTheme.typography.titleMedium)
-                Text("امسح الرمز بكاميرا هاتفك لفتح المحادثة", color = Muted, fontSize = 17.sp)
+                Text("امسح الرمز بكاميرا هاتفك لفتح بوت الدعم على تيليغرام", color = Muted, fontSize = 17.sp)
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (wa.isNotEmpty()) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            QrCode(wa, boxSize = 190.dp)
-                            Spacer(Modifier.height(8.dp))
-                            Text("واتساب", fontWeight = FontWeight.Bold)
-                        }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        QrCode(tg, boxSize = 190.dp)
+                        Spacer(Modifier.height(8.dp))
+                        Text("بوت تيليغرام", fontWeight = FontWeight.Bold)
                     }
-                    if (tg.isNotEmpty()) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            QrCode(tg, boxSize = 190.dp)
-                            Spacer(Modifier.height(8.dp))
-                            Text("تيليغرام", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    if (BuildConfig.SUPPORT_PHONE.isNotEmpty()) {
-                        Column {
-                            Text("أو اتصل / راسل على", color = Muted)
-                            Text(
-                                BuildConfig.SUPPORT_PHONE,
-                                fontSize = 30.sp, fontWeight = FontWeight.Bold, color = AccentHi,
-                            )
-                        }
-                    }
+                    Text(
+                        "@" + tg.substringAfterLast('/'),
+                        fontSize = 30.sp, fontWeight = FontWeight.Bold, color = AccentHi,
+                    )
                 }
             }
         }
@@ -1058,7 +1051,7 @@ private fun SupportTab() {
                         note = ""
                         "وصلنا بلاغك، شكرًا"
                     } else {
-                        "تعذّر الإرسال. تأكد من الإنترنت أو تواصل معنا مباشرة"
+                        "تعذّر الإرسال. تأكد من الإنترنت أو تواصل معنا عبر البوت"
                     }
                 }
             }
@@ -1068,24 +1061,32 @@ private fun SupportTab() {
             Text("الإصدار ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
             Text("معرّف الجهاز: ${app.prefs.deviceId.take(8)}", color = Muted)
             Spacer(Modifier.height(12.dp))
-            TvButton("التحقق من التحديث", primary = true, icon = SadaIcon.Refresh) {
-                scope.launch {
-                    msg = "جارٍ التحقق…"
-                    try {
-                        val info = UpdateChecker.check()
-                        update = info
-                        msg = if (info == null) "أنت على آخر إصدار" else "يوجد إصدار جديد ${info.versionName}"
-                    } catch (e: Exception) {
-                        msg = "تعذّر التحقق: ${e.message}"
+            val u = update
+            if (u == null) {
+                TvButton("التحقق من التحديث", primary = true, icon = SadaIcon.Refresh, enabled = !updating) {
+                    scope.launch {
+                        msg = "جارٍ التحقق…"
+                        try {
+                            val info = UpdateChecker.check()
+                            update = info
+                            msg = if (info == null) "أنت على آخر إصدار" else "يوجد إصدار جديد ${info.versionName}. اضغط الزر لتنزيله وتثبيته"
+                        } catch (e: Exception) {
+                            msg = "تعذّر التحقق: ${e.message}"
+                        }
                     }
                 }
-            }
-            update?.let { u ->
-                Spacer(Modifier.height(12.dp))
-                if (u.notes.isNotEmpty()) Text(u.notes)
+            } else {
+                if (u.notes.isNotEmpty() && u.notes != "New") Text(u.notes)
                 Spacer(Modifier.height(8.dp))
-                TvButton("تنزيل وتثبيت ${u.versionName}", primary = true, icon = SadaIcon.Download) {
-                    UpdateChecker.downloadAndInstall(ctx, u)
+                TvButton(
+                    if (updating) "جارٍ التحديث…" else "تنزيل وتثبيت ${u.versionName}",
+                    primary = true, icon = SadaIcon.Download, enabled = !updating,
+                ) {
+                    updating = true
+                    scope.launch {
+                        msg = AutoUpdater.updateNow(app, u) { msg = it }
+                        updating = false
+                    }
                 }
             }
         }

@@ -282,7 +282,7 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
      * لوحة صدى المفتوحة فغيّرت إعداداتها بدل أن تصل القائمة.
      */
     fun isInjectedKey(code: Int): Boolean = injectingUntilNs != Long.MIN_VALUE &&
-        System.nanoTime() < injectingUntilNs && code in MENU_KEYS
+        System.nanoTime() < injectingUntilNs && (code in MENU_KEYS || code == prefs.pauseKey || code == prefs.resumeKey)
 
     /**
      * يضبط تأخير الصورة في قائمة الريسيفر الأصلية إلى [totalMs] (يُقرَّب إلى مضاعف 500 م.ث لأعلى):
@@ -461,7 +461,7 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
         }
     }
 
-    /** اختبار التقاط صوت الريسيفر عبر مصدر Echo (مثل ZHE). اترك القناة تعمل بدون تشغيل التعليق. */
+    /** اختبار التقاط صوت الريسيفر عبر مصدر Echo. اترك القناة تعمل بدون تشغيل التعليق. */
     fun startEchoTest(initialDelayMs: Long = 0) {
         if (probing.value) return
         probing.value = true
@@ -485,7 +485,7 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
         val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
         val t0 = System.currentTimeMillis()
         probeResult.value = "بدأ التسجيل الساعة ${fmt.format(java.util.Date(t0))} وينتهي ${fmt.format(java.util.Date(t0 + seconds * 1000L))} (ساعة الريسيفر).\n\n" +
-            "الآن: شغّل ZHE وزامن، وصوّر الشاشة بالفيديو والساعة ظاهرة. يمكنك الخروج من التطبيق، سيكمل التسجيل."
+            "الآن: شغّل المزامنة، وصوّر الشاشة بالفيديو والساعة ظاهرة. يمكنك الخروج من التطبيق، سيكمل التسجيل."
         grantScope.launch {
             val text = try { runSystemLog(seconds) } catch (e: Throwable) { "خطأ: ${e.message}" }
             try { File(ctx.filesDir, "syslog.txt").writeText(text) } catch (_: Throwable) {}
@@ -823,7 +823,7 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
     }
 
     /**
-     * طلب وصول الريسيفر (مثل ZHE): يكتشف منفذ ADB تلقائيًا بدون تحديد منفذ، ويعرض نافذة الموافقة على الريسيفر.
+     * طلب وصول الريسيفر: يكتشف منفذ ADB تلقائيًا بدون تحديد منفذ، ويعرض نافذة الموافقة على الريسيفر.
      * يعيد تقريرًا نصيًا بالعربي للعرض.
      */
     suspend fun discoverAndGrant(): String = withContext(Dispatchers.IO) {
@@ -922,6 +922,8 @@ class ReceiverControl(private val ctx: Context, private val prefs: Prefs) {
             return PauseResult(false, 0, 0, e.message ?: "تعذّر الاتصال بالريسيفر")
         }
         var started = 0L
+        // أزرار الإيقاف والاستئناف نرسلها نحن: لا تلتقطها خدمة الأزرار (قد تكون نفس زر تحديث الصوتية)
+        injectingUntilNs = System.nanoTime() + ms * 1_000_000L + 2_000_000_000L
         return try {
             withContext(Dispatchers.IO) {
                 started = System.nanoTime()

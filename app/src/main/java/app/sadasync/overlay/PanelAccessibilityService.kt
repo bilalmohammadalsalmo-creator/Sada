@@ -1,6 +1,7 @@
 package app.sadasync.overlay
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +13,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import app.sadasync.App
+import app.sadasync.ui.MainActivity
 import app.sadasync.util.AppLog
 
 /**
@@ -20,7 +22,7 @@ import app.sadasync.util.AppLog
  *  - ضغطتان سريعتان على زر التفعيل (الأحمر افتراضيًا) تفتحان اللوحة.
  *  - أثناء ظهور اللوحة تُستهلك أزرار الاتجاهات/OK/Back وتقود اللوحة؛ بقية الأزرار (الصوت…) تمر للنظام.
  *  - تغيير القناة (CH+/CH- أو الأرقام) يُبلغ محرك المزامنة ليعيد القياس تلقائيًا.
- * لا يقرأ محتوى الشاشة (canRetrieveWindowContent=false).
+ * يقرأ نصوص واجهة الريسيفر فقط ليعرف اسم المباراة، ولا يقرأ أي تطبيق آخر.
  */
 class PanelAccessibilityService : AccessibilityService() {
 
@@ -142,10 +144,13 @@ class PanelAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
         if (pkg != RECEIVER_UI_PKG) return
+        // اسم المباراة لا يلزم إلا أثناء التعليق أو المزامنة؛ بدونهما لا نقرأ شجرة واجهة الريسيفر أبدًا
+        val app = App.instance
+        if (!app.player.ui.value.playing && !app.autoSync.running && panel == null) return
         val now = SystemClock.uptimeMillis()
         // واجهة الريسيفر تتغير باستمرار (ساعة، شريط تقدم): قراءة الشجرة كل مرة تُثقل الجهاز كله. نقرأ فورًا عند تغيّر النافذة
         // (قناة جديدة، قائمة)، وكل 4 ثوانٍ على الأكثر عند تغيّر المحتوى فقط.
-        val minGap = if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) 800L else 4_000L
+        val minGap = if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) 800L else 8_000L
         if (now - lastBannerParse < minGap) return
         lastBannerParse = now
         handler.postDelayed({
@@ -216,6 +221,9 @@ class PanelAccessibilityService : AccessibilityService() {
         if (!app.prefs.activated) return false
         val code = event.keyCode
 
+        // نافذة «اختر زرًا» مفتوحة في التطبيق: كل الأزرار تصلها كما هي
+        if (learningKeys) return false
+
         // أزرار يرسلها التطبيق نفسه إلى قائمة الريسيفر: لا نلتقطها
         if (app.autoSync.control.isInjectedKey(code)) return false
 
@@ -249,6 +257,12 @@ class PanelAccessibilityService : AccessibilityService() {
         if (code == KeyEvent.KEYCODE_VOLUME_UP && app.autoSync.channelHeldMuted) {
             app.autoSync.releaseIdleMute()
             return false
+        }
+
+        // فتح التطبيق: يعمل في أي وقت (القناة تعمل أو لا)
+        if (app.prefs.openAppKey != 0 && code == app.prefs.openAppKey && code != app.prefs.triggerKey) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) openApp()
+            return true
         }
 
         if (app.player.ui.value.playing) {
@@ -318,6 +332,19 @@ class PanelAccessibilityService : AccessibilityService() {
         return false
     }
 
+    /** يفتح شاشة صدى فوق ما يعرضه الريسيفر. */
+    private fun openApp() {
+        hidePanel()
+        try {
+            startActivity(
+                Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            )
+        } catch (e: Exception) {
+            AppLog.d("open app failed: $e")
+        }
+    }
+
     private fun handlePanelKey(event: KeyEvent): Boolean {
         val p = panel ?: return false
         val code = event.keyCode
@@ -330,6 +357,23 @@ class PanelAccessibilityService : AccessibilityService() {
         }
         if (!handled) return false
 
+        // Back داخل اللوحة: الضغطة القصيرة تعمل عند رفع الإصبع، والطويلة تصفّر تأخير الصوت وتبقي اللوحة مفتوحة
+        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+            lastInteraction = SystemClock.uptimeMillis()
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount == 0) {
+                    panelBackFired = false
+                    handler.removeCallbacks(panelLongBack)
+                    handler.postDelayed(panelLongBack, PANEL_LONG_BACK_MS)
+                }
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                handler.removeCallbacks(panelLongBack)
+                if (panelBackFired) panelBackFired = false
+                else if (!p.onBack()) hidePanel() // لا نبتلع رفع Back التالي
+            }
+            return true
+        }
+
         if (event.action == KeyEvent.ACTION_DOWN) {
             lastInteraction = SystemClock.uptimeMillis()
             when (code) {
@@ -339,11 +383,18 @@ class PanelAccessibilityService : AccessibilityService() {
                 KeyEvent.KEYCODE_DPAD_RIGHT -> p.adjust(1)
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
                     if (p.activate()) closeByKey(code)
-                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> if (!p.onBack()) closeByKey(code)
                 else -> Unit
             }
         }
         return true
+    }
+
+    private var panelBackFired = false
+    private val panelLongBack = Runnable {
+        panelBackFired = true
+        App.instance.player.setDelay(0)
+        lastInteraction = SystemClock.uptimeMillis()
+        showHud("صُفّر تأخير الصوت", false)
     }
 
     private fun closeByKey(code: Int) {
@@ -507,5 +558,9 @@ class PanelAccessibilityService : AccessibilityService() {
         private const val IDLE_HIDE_MS = 20_000L
         private const val RESYNC_DELAY_MS = 2_500L
         private const val LONG_BACK_MS = 1_500L
+        private const val PANEL_LONG_BACK_MS = 800L
+
+        /** نافذة «اختر زرًا» مفتوحة: الخدمة لا تلتقط أي زر حتى تصل كلها إلى النافذة. */
+        @Volatile var learningKeys = false
     }
 }

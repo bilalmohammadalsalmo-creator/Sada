@@ -258,7 +258,7 @@ fun PageHeader(icon: SadaIcon, title: String, subtitle: String? = null) {
 
 // ------------------------------------------------------------ الأيقونات (مرسومة بالكود، بلا مكتبات)
 
-enum class SadaIcon { Home, Library, Settings, Pulse, Support, Play, Stop, Plus, Minus, Folder, Refresh, Trash, Check, Cross, Wave, Download, Sync }
+enum class SadaIcon { Home, Library, Settings, Pulse, Support, Play, Stop, Plus, Minus, Folder, Refresh, Trash, Check, Cross, Wave, Download, Sync, Shield }
 
 @Composable
 fun SIcon(icon: SadaIcon, modifier: Modifier = Modifier, tint: Color = TextMain, iconSize: Dp = 32.dp) {
@@ -335,6 +335,10 @@ fun SIcon(icon: SadaIcon, modifier: Modifier = Modifier, tint: Color = TextMain,
                 val xs = floatArrayOf(0.14f, 0.3f, 0.46f, 0.62f, 0.78f, 0.9f)
                 val hs = floatArrayOf(0.14f, 0.3f, 0.44f, 0.34f, 0.2f, 0.1f)
                 xs.forEachIndexed { i, x -> line(o(x, 0.5f - hs[i]), o(x, 0.5f + hs[i])) }
+            }
+            SadaIcon.Shield -> {
+                drawPath(poly(0.5f to 0.1f, 0.84f to 0.22f, 0.84f to 0.52f, 0.5f to 0.9f, 0.16f to 0.52f, 0.16f to 0.22f, close = true), tint, style = st)
+                drawPath(poly(0.36f to 0.5f, 0.47f to 0.61f, 0.66f to 0.38f), tint, style = st)
             }
             SadaIcon.Download -> {
                 line(o(0.5f, 0.15f), o(0.5f, 0.66f))

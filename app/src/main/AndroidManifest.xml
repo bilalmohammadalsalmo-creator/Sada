@@ -16,7 +16,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- لعرض التطبيقات المثبتة في «دراسة تطبيق ثاني» -->
+    <!-- لعرض التطبيقات المثبتة في صفحة «فحص تطبيق مثبّت» -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

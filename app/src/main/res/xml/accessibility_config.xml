@@ -6,4 +6,5 @@
     android:canRequestFilterKeyEvents="true"
     android:canRetrieveWindowContent="true"
     android:description="@string/a11y_desc"
-    android:notificationTimeout="300" />
+    android:packageNames="com.tosmart.aurum"
+    android:notificationTimeout="800" />
