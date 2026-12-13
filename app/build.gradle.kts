@@ -26,16 +26,14 @@ android {
             "String", "UPDATE_URL",
             "\"https://raw.githubusercontent.com/bilalmohammadalsalmo-creator/Sada/main/update.json\""
         )
-        // وسائل الدعم: اتركها فارغة لإخفائها. مثال واتساب: https://wa.me/9627XXXXXXXX  تيليغرام: https://t.me/username
-        buildConfigField("String", "SUPPORT_WHATSAPP", "\"https://wa.me/962782154659\"")
-        buildConfigField("String", "SUPPORT_TELEGRAM", "\"https://t.me/BilalAlsalmo\"")
+        // وسيلة الدعم الوحيدة: بوت تيليغرام. اتركها فارغة لإخفاء بطاقة التواصل.
+        buildConfigField("String", "SUPPORT_TELEGRAM", "\"https://t.me/Sadatimeshift_Bot\"")
         // بلاغات الدعم تصل إلى تيليغرام عبر بوت: ضع هنا توكن البوت ورقم المحادثة (انظر الشرح). اتركهما فارغين لتعطيل الإرسال.
         // التوكن لا يُكتب في الكود (المستودع عام): يأتي من سر GitHub باسم TG_BOT_TOKEN، أو من gradle.properties المحلي.
         // إن كان فارغًا يتعطل إرسال البلاغات بصمت.
         val tgToken = System.getenv("TG_BOT_TOKEN") ?: (project.findProperty("TG_BOT_TOKEN") as String?) ?: ""
         buildConfigField("String", "TG_BOT_TOKEN", "\"$tgToken\"")
         buildConfigField("String", "TG_CHAT_ID", "\"1797006796\"")
-        buildConfigField("String", "SUPPORT_PHONE", "\"+962 78 215 4659\"")
     }
 
     // مفتاح توقيع ثابت: بدونه لا يقبل أندرويد تحديث التطبيق فوق نسخة سابقة. يُمرَّر من أسرار GitHub (انظر README).

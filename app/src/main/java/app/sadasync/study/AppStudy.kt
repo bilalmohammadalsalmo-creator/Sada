@@ -25,7 +25,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * دراسة تطبيق آخر على الريسيفر نفسه (مثل ZHE أو Ben10) لمعرفة أوامر الجهاز التي يستعملها:
+ * فحص تطبيق مثبّت على الريسيفر نفسه لمعرفة أوامر الجهاز التي يستعملها:
  *  - نسخ ملف التطبيق إلى Download/Sada.
  *  - تسجيل سجل النظام وحالة الصوت أثناء عمله (سكربت assets/study.sh يعمل بصلاحية shell عبر ADB المحلي،
  *    ويستمر حتى لو أغلق النظام تطبيقنا).
@@ -315,7 +315,7 @@ class AppStudy(private val app: App) {
         const val STATUS = "P=\$(cat $WORK/pid 2>/dev/null); [ -n \"\$P\" ] && kill -0 \$P 2>/dev/null && " +
             "echo sada-alive; cat $WORK/state 2>/dev/null"
 
-        val LIKELY = Regex("zhe|ben ?10|tiger|time ?shift|auto ?sync", RegexOption.IGNORE_CASE)
+        val LIKELY = Regex("time ?shift|auto ?sync", RegexOption.IGNORE_CASE)
         val PACKAGE = Regex("[A-Za-z0-9_.]+")
         val APK_PATH = Regex("/[A-Za-z0-9._~=/+-]+\\.apk")
         val FILE_NAME = Regex("[A-Za-z0-9._=+~-]+")

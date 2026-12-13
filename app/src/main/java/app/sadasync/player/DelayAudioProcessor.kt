@@ -54,31 +54,42 @@ class DelayAudioProcessor : BaseAudioProcessor() {
         return inputAudioFormat
     }
 
+    // مخزنان مؤقتان يُعاد استعمالهما بدل إنشاء مصفوفتين جديدتين لكل دفعة صوت
+    private var scratchIn = ByteArray(0)
+    private var scratchOut = ByteArray(0)
+
     override fun queueInput(inputBuffer: ByteBuffer) {
         val n = inputBuffer.remaining()
         if (n == 0) return
-        val src = ByteArray(n)
-        inputBuffer.get(src)
+        if (scratchIn.size < n) {
+            scratchIn = ByteArray(n)
+            scratchOut = ByteArray(n)
+        }
+        val src = scratchIn
+        val dst = scratchOut
+        inputBuffer.get(src, 0, n)
         val out = replaceOutputBuffer(n)
 
         val cap = ring.size
         val delayFrames = (delayMs.coerceIn(0, MAX_DELAY_MS).toLong() * sampleRate / 1000).toInt()
-        var w = pos
+        val w = pos
         var r = w - delayFrames * frameSize
         if (r < 0) r += cap
 
-        val dst = ByteArray(n)
-        for (i in 0 until n) {
-            ring[w] = src[i]
-            dst[i] = ring[r]
-            if (++w == cap) w = 0
-            if (++r == cap) r = 0
-        }
-        pos = w
+        // نكتب الدفعة كلها في الذاكرة الحلقية (نسخ كتلي، قطعتان عند الالتفاف) ثم نقرأ المتأخر منها.
+        // النتيجة مطابقة للنسخ بايتًا بايتًا لأن الحلقة أكبر بكثير من التأخير + الدفعة.
+        val first = minOf(n, cap - w)
+        System.arraycopy(src, 0, ring, w, first)
+        if (first < n) System.arraycopy(src, first, ring, 0, n - first)
+        pos = (w + n) % cap
 
-        out.put(dst)
+        val rFirst = minOf(n, cap - r)
+        System.arraycopy(ring, r, dst, 0, rFirst)
+        if (rFirst < n) System.arraycopy(ring, 0, dst, rFirst, n - rFirst)
+
+        out.put(dst, 0, n)
         out.flip()
-        tap(dst)
+        tap(dst, n)
     }
 
     override fun onFlush() {
@@ -101,18 +112,18 @@ class DelayAudioProcessor : BaseAudioProcessor() {
     }
 
     /** يحسب RMS للقناة الأولى لكل 20ms ويسجله مع زمنه التقديري على ساعة nanoTime. */
-    private fun tap(b: ByteArray) {
+    private fun tap(b: ByteArray, len: Int) {
         val sink = envelopeSink ?: return
         if (anchorNs == 0L) anchorNs = System.nanoTime()
         pcmFeed?.let { feed ->
-            val samples = ShortArray(b.size / 2) { k ->
+            val samples = ShortArray(len / 2) { k ->
                 ((b[k * 2 + 1].toInt() shl 8) or (b[k * 2].toInt() and 0xFF)).toShort()
             }
-            val endFrame = frameIndex + b.size / frameSize
+            val endFrame = frameIndex + len / frameSize
             feed.add(anchorNs + endFrame * 1_000_000_000L / sampleRate, samples, samples.size)
         }
         var i = 0
-        while (i + 1 < b.size) {
+        while (i + 1 < len) {
             val s = ((b[i + 1].toInt() shl 8) or (b[i].toInt() and 0xFF)).toShort().toInt()
             accSq += s.toDouble() * s
             accN++
