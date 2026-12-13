@@ -168,6 +168,14 @@ class Prefs(ctx: Context) {
         get() = sp.getString("direct_module", "Play") ?: "Play"
         set(v) = sp.edit().putString("direct_module", v).apply()
 
+    /**
+     * الريسيفر ينفّذ أمر التأخير المباشر بأقل من المطلوب بقدر ثابت تقريبًا (قيس ≈ 3 ث: أمر 4000 يعطي نحو 1000، وأمر 7000 يعطي 4000)،
+     * فنضيفه إلى كل أمر ونصحّحه تلقائيًا من الباقي بعد أول تعديل.
+     */
+    var directBiasMs: Int
+        get() = sp.getInt("direct_bias", 3000)
+        set(v) = sp.edit().putInt("direct_bias", v.coerceIn(0, 8000)).apply()
+
     /** وحدة أمر التأخير المباشر بالميلي ثانية (1000 أو 500) بعد المعايرة، 0 = غير معروفة. */
     var directUnitMs: Int
         get() = sp.getInt("direct_unit", 0)
