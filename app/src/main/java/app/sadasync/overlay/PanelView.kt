@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
+import app.sadasync.R
 import app.sadasync.epg.TvGuide
 import app.sadasync.App
 import app.sadasync.data.AudioSource
@@ -327,7 +328,7 @@ class PanelView(ctx: Context) : View(ctx) {
     // ------------------------------------------------------------ أدوات رسم مشتركة
 
     private val logo: android.graphics.Bitmap? by lazy {
-        runCatching { android.graphics.BitmapFactory.decodeResource(resources, app.sadasync.R.drawable.app_logo) }.getOrNull()
+        runCatching { android.graphics.BitmapFactory.decodeResource(resources, R.drawable.app_logo) }.getOrNull()
     }
     private val timeFmt = java.text.SimpleDateFormat("HH:mm", Locale.US)
     private val dateFmt = java.text.SimpleDateFormat("EEEE d MMMM", Locale("ar"))
