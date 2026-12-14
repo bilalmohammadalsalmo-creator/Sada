@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
+import app.sadasync.R
 import app.sadasync.epg.TvGuide
 import app.sadasync.App
 import app.sadasync.data.AudioSource
@@ -41,6 +42,9 @@ class PanelView(ctx: Context) : View(ctx) {
         private const val GREEN = 0xFF5BD97B.toInt()
         private const val RED = 0xFFFF6B6B.toInt()
         private const val GRAY = 0xFF8A8F98.toInt()
+        private const val TEAL = 0xFF2EC4B6.toInt()
+        private const val TEAL_HI = 0xFF5EEAD4.toInt()
+        private const val MUTED = 0xFF93A4C0.toInt()
         private const val WAVE_SECONDS = 10
         private const val WAVE_COLS = 100
     }
@@ -222,14 +226,14 @@ class PanelView(ctx: Context) : View(ctx) {
     private fun drawDropdown(c: Canvas, l: Float, r: Float, top: Float, h: Float) {
         val bottom = h - dp(34f)
         paint.style = Paint.Style.FILL
-        paint.color = 0xFF16191D.toInt()
+        paint.color = 0xFF0C1626.toInt()
         rect.set(l - dp(6f), top - dp(6f), r + dp(6f), bottom)
         c.drawRoundRect(rect, dp(16f), dp(16f), paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = dp(1.5f)
-        paint.color = GOLD
+        paint.color = TEAL
         c.drawRoundRect(rect, dp(16f), dp(16f), paint)
-        drawText(c, if (dd == 2) (ddGroup ?: "") else "اختر الصوتية", r - dp(12f), top + dp(18f), 17f, GOLD, true, bold = true)
+        drawText(c, if (dd == 2) (ddGroup ?: "") else "اختر الصوتية", r - dp(12f), top + dp(18f), 17f, TEAL_HI, true, bold = true)
         if (dd == 2) drawText(c, "◂ رجوع", l + dp(12f), top + dp(18f), 13f, GRAY, false)
         val rh = dp(36f)
         val gp = dp(3f)
@@ -250,11 +254,11 @@ class PanelView(ctx: Context) : View(ctx) {
             rect.set(l, y, r, y + rh)
             paint.style = Paint.Style.FILL
             if (i == ddSel) {
-                paint.color = 0x33FFFFFF
+                paint.color = 0x552EC4B6
                 c.drawRoundRect(rect, dp(12f), dp(12f), paint)
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = dp(2f)
-                paint.color = Color.WHITE
+                paint.color = TEAL_HI
                 c.drawRoundRect(rect, dp(12f), dp(12f), paint)
             } else {
                 paint.color = 0x14FFFFFF
@@ -321,70 +325,117 @@ class PanelView(ctx: Context) : View(ctx) {
         return "$t…"
     }
 
+    // ------------------------------------------------------------ أدوات رسم مشتركة
+
+    private val logo: android.graphics.Bitmap? by lazy {
+        runCatching { android.graphics.BitmapFactory.decodeResource(resources, R.drawable.app_logo) }.getOrNull()
+    }
+    private val timeFmt = java.text.SimpleDateFormat("HH:mm", Locale.US)
+    private val dateFmt = java.text.SimpleDateFormat("EEEE d MMMM", Locale("ar"))
+
+    private fun fillRR(l: Float, t: Float, r: Float, b: Float, rad: Float, color: Int, c: Canvas) {
+        paint.style = Paint.Style.FILL
+        paint.shader = null
+        paint.color = color
+        rect.set(l, t, r, b)
+        c.drawRoundRect(rect, rad, rad, paint)
+    }
+
+    private fun strokeRR(l: Float, t: Float, r: Float, b: Float, rad: Float, color: Int, wDp: Float, c: Canvas) {
+        paint.style = Paint.Style.STROKE
+        paint.shader = null
+        paint.strokeWidth = dp(wDp)
+        paint.color = color
+        rect.set(l, t, r, b)
+        c.drawRoundRect(rect, rad, rad, paint)
+    }
+
+    private fun gradRR(l: Float, t: Float, r: Float, b: Float, rad: Float, c0: Int, c1: Int, c: Canvas) {
+        paint.style = Paint.Style.FILL
+        paint.shader = android.graphics.LinearGradient(l, t, r, b, c0, c1, android.graphics.Shader.TileMode.CLAMP)
+        rect.set(l, t, r, b)
+        c.drawRoundRect(rect, rad, rad, paint)
+        paint.shader = null
+    }
+
+    /** بلاطة رقم صغيرة: عنوان + قيمة كبيرة. */
+    private fun tile(c: Canvas, l: Float, t: Float, w: Float, h: Float, title: String, value: String, color: Int) {
+        fillRR(l, t, l + w, t + h, dp(14f), (color and 0x00FFFFFF) or 0x1F000000, c)
+        strokeRR(l, t, l + w, t + h, dp(14f), (color and 0x00FFFFFF) or 0x55000000, 1f, c)
+        drawText(c, title, l + w - dp(12f), t + dp(19f), 12f, MUTED, true)
+        drawText(c, fit(value, w - dp(20f), 21f), l + w - dp(12f), t + h - dp(12f), 21f, color, true, bold = true)
+    }
+
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         val pad = dp(22f)
 
-        // الخلفية
+        // ----- الخلفية: تدرّج داكن + توهّج خفيف + خط لوني علوي
+        gradRR(0f, 0f, w, h, dp(24f), 0xF50F1B31.toInt(), 0xF5070D18.toInt(), c)
         paint.style = Paint.Style.FILL
-        paint.color = 0xF0101214.toInt()
+        paint.shader = android.graphics.RadialGradient(
+            w * 0.25f, 0f, w * 0.7f, 0x332EC4B6, 0x002EC4B6, android.graphics.Shader.TileMode.CLAMP,
+        )
         rect.set(0f, 0f, w, h)
-        c.drawRoundRect(rect, dp(20f), dp(20f), paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(1f)
-        paint.color = 0x33FFFFFF
-        rect.set(dp(0.5f), dp(0.5f), w - dp(0.5f), h - dp(0.5f))
-        c.drawRoundRect(rect, dp(20f), dp(20f), paint)
+        c.drawRoundRect(rect, dp(24f), dp(24f), paint)
+        paint.shader = null
+        strokeRR(dp(0.5f), dp(0.5f), w - dp(0.5f), h - dp(0.5f), dp(24f), 0x40FFFFFF, 1f, c)
+        gradRR(dp(40f), 0f, w - dp(40f), dp(3f), dp(2f), 0x002EC4B6, TEAL, c)
 
         val p = app.player.ui.value
         val eng = app.autoSync.ui.value
         val info = eng.brain
-
-        // ----- الرأس
-        drawText(c, "صدى", w - pad, pad + dp(20f), 24f, GOLD, true, bold = true)
         val (chipText, chipColor) = chip(eng, info)
-        text.textSize = dp(15f)
-        val chipW = text.measureText(chipText) + dp(28f)
-        paint.style = Paint.Style.FILL
-        paint.color = (chipColor and 0x00FFFFFF) or 0x33000000
-        rect.set(pad, pad, pad + chipW, pad + dp(32f))
-        c.drawRoundRect(rect, dp(16f), dp(16f), paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(1.5f)
-        paint.color = chipColor
-        c.drawRoundRect(rect, dp(16f), dp(16f), paint)
-        drawText(c, chipText, pad + dp(14f), pad + dp(22f), 15f, chipColor, false, bold = true)
 
-        val top = pad + dp(52f)
+        // ----- الرأس: الشعار والاسم (يمين) · الساعة والتاريخ (يسار) · حبّة الحالة (وسط)
+        val logoS = dp(46f)
+        val hy = dp(16f)
+        logo?.let { b ->
+            rect.set(w - pad - logoS, hy, w - pad, hy + logoS)
+            c.drawBitmap(b, null, rect, paint)
+        }
+        val nameX = w - pad - logoS - dp(12f)
+        drawText(c, "صدى", nameX, hy + dp(26f), 26f, Color.WHITE, true, bold = true)
+        drawText(c, "تعليقك العربي، مضبوط مع الصورة", nameX, hy + dp(43f), 12f, MUTED, true)
+
+        val now = java.util.Date()
+        drawText(c, timeFmt.format(now), pad, hy + dp(28f), 28f, Color.WHITE, false, bold = true)
+        drawText(c, dateFmt.format(now), pad, hy + dp(45f), 12f, MUTED, false)
+
+        text.textSize = dp(15f)
+        val chipW = text.measureText(chipText) + dp(44f)
+        val chipL = (w - chipW) / 2f
+        fillRR(chipL, hy + dp(6f), chipL + chipW, hy + dp(38f), dp(16f), (chipColor and 0x00FFFFFF) or 0x30000000, c)
+        strokeRR(chipL, hy + dp(6f), chipL + chipW, hy + dp(38f), dp(16f), chipColor, 1.5f, c)
+        paint.style = Paint.Style.FILL
+        paint.color = chipColor
+        c.drawCircle(chipL + chipW - dp(16f), hy + dp(22f), dp(4.5f), paint)
+        drawText(c, chipText, chipL + chipW - dp(28f), hy + dp(27.5f), 15f, chipColor, true, bold = true)
+
+        val top = hy + dp(60f)
         val menuW = dp(290f)
         val gap = dp(18f)
 
         // ----- القائمة (اليمين)
         val menuRight = w - pad
         val menuLeft = menuRight - menuW
-        // كل الأسطر يجب أن تظهر: إن زاد عددها نصغّر ارتفاعها بدل أن تخرج عن اللوحة
         val rowGap = dp(3f)
         val rowH = min(dp(31f), (h - dp(34f) - top) / rows.size - rowGap)
         rows.forEachIndexed { i, r ->
             val y = top + i * (rowH + rowGap)
-            rect.set(menuLeft, y, menuRight, y + rowH)
+            val rad = dp(12f)
+            val vTxt = fit(r.value(), menuW * 0.46f, 14f)
             if (i == sel) {
-                paint.style = Paint.Style.FILL
-                paint.color = 0x26FFFFFF
-                c.drawRoundRect(rect, dp(12f), dp(12f), paint)
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = dp(2f)
-                paint.color = Color.WHITE
-                c.drawRoundRect(rect, dp(12f), dp(12f), paint)
+                gradRR(menuLeft, y, menuRight, y + rowH, rad, 0xFF1F8F86.toInt(), 0xFF2EC4B6.toInt(), c)
+                strokeRR(menuLeft, y, menuRight, y + rowH, rad, 0xFFBFF7EE.toInt(), 1.5f, c)
+                drawText(c, r.label, menuRight - dp(14f), y + rowH * 0.68f, 16f, 0xFF04211E.toInt(), true, bold = true)
+                drawText(c, vTxt, menuLeft + dp(14f), y + rowH * 0.66f, 14f, 0xFF04211E.toInt(), false, bold = true)
             } else {
-                paint.style = Paint.Style.FILL
-                paint.color = 0x14FFFFFF
-                c.drawRoundRect(rect, dp(12f), dp(12f), paint)
+                fillRR(menuLeft, y, menuRight, y + rowH, rad, 0x14FFFFFF, c)
+                drawText(c, r.label, menuRight - dp(14f), y + rowH * 0.68f, 16f, Color.WHITE, true)
+                drawText(c, vTxt, menuLeft + dp(14f), y + rowH * 0.66f, 14f, TEAL_HI, false)
             }
-            drawText(c, r.label, menuRight - dp(14f), y + rowH * 0.68f, 16f, Color.WHITE, true)
-            val v = fit(r.value(), menuW * 0.5f, 15f)
-            drawText(c, v, menuLeft + dp(14f), y + rowH * 0.68f, 15f, GOLD, false)
         }
 
         if (dd > 0) drawDropdown(c, menuLeft, menuRight, top, h)
@@ -395,47 +446,72 @@ class PanelView(ctx: Context) : View(ctx) {
         val detW = detRight - detLeft
         var y = top
 
-        // المصدر الحالي
+        // المصدر الحالي والمباراة
         val prog = ProgramInfo.textFor(p.source?.name)
-        val srcName = (p.source?.name ?: "لم تختر مصدرًا") + if (prog.isNotEmpty()) "  ·  $prog" else ""
-        drawText(c, fit(srcName, detW, 20f), detRight, y + dp(20f), 20f, Color.WHITE, true, bold = true)
-        y += dp(30f)
-        val statusLine = info.text
-        drawText(c, fit(statusLine, detW, 15f), detRight, y + dp(14f), 15f, chipColor, true)
-        y += dp(30f)
-
-        // بطاقة الموجات
-        val cardH = dp(150f)
-        paint.style = Paint.Style.FILL
-        paint.color = 0x14FFFFFF
-        rect.set(detLeft, y, detRight, y + cardH)
-        c.drawRoundRect(rect, dp(14f), dp(14f), paint)
-        drawWave(c, "القناة", app.autoSync.chanEnv, detLeft, y + dp(6f), detW, dp(66f), 0xFFE8EAED.toInt())
-        drawWave(c, "صوتك", app.player.refEnvelope, detLeft, y + dp(76f), detW, dp(66f), GOLD)
-        y += cardH + dp(12f)
-
-        // الأرقام
-        val offText = info.offsetMs?.let { fmtSec(it) } ?: "—"
-        drawText(c, "الفرق المقاس: $offText", detRight, y + dp(16f), 15f, Color.WHITE, true)
-        drawText(c, "تأخير صوتك الحالي: ${fmtDelay(p.delayMs)}", detLeft, y + dp(16f), 15f, 0xB3FFFFFF.toInt(), false)
-        y += dp(26f)
-        // مصدر الالتقاط (أو سبب تعطله) بسطر كامل حتى يظهر بالصور
-        drawText(c, fit("الالتقاط: ${eng.capture}", detW, 13f), detRight, y + dp(12f), 13f, if (eng.capturing) GRAY else RED, true)
-        y += dp(20f)
-        drawText(c, fit("الريسيفر: ${eng.control}", detW, 13f), detRight, y + dp(12f), 13f, GRAY, true)
+        drawText(c, fit(p.source?.name ?: "لم تختر مصدرًا", detW, 21f), detRight, y + dp(20f), 21f, Color.WHITE, true, bold = true)
+        y += dp(27f)
+        if (prog.isNotEmpty()) {
+            drawText(c, fit(prog, detW, 14f), detRight, y + dp(12f), 14f, GOLD, true)
+            y += dp(20f)
+        }
+        drawText(c, fit(info.text, detW, 13f), detRight, y + dp(12f), 13f, chipColor, true)
         y += dp(22f)
+
+        // ثلاث بلاطات: الفرق · صوتك · الصورة
+        val tw = (detW - dp(16f)) / 3f
+        val th = dp(58f)
+        val offText = info.offsetMs?.let { fmtSec(it) } ?: "—"
+        val pend = app.autoSync.pendingVideoMs
+        val vms = if (pend >= 0) pend else app.prefs.videoDelayMs
+        tile(c, detRight - tw, y, tw, th, "الفرق المقاس", offText, if (info.offsetMs != null && kotlin.math.abs(info.offsetMs!!) < 150) GREEN else Color.WHITE)
+        tile(c, detRight - 2 * tw - dp(8f), y, tw, th, "تأخير صوتك", fmtDelay(p.delayMs), GOLD)
+        tile(c, detRight - 3 * tw - dp(16f), y, tw, th, "تأخير الصورة", String.format(Locale.US, "%.1f ث", vms / 1000.0), TEAL_HI)
+        y += th + dp(10f)
+
+        // بطاقة الموجتين
+        val cardH = dp(132f)
+        fillRR(detLeft, y, detRight, y + cardH, dp(14f), 0x14FFFFFF, c)
+        strokeRR(detLeft, y, detRight, y + cardH, dp(14f), 0x22FFFFFF, 1f, c)
+        drawWave(c, "القناة", app.autoSync.chanEnv, detLeft, y + dp(4f), detW, dp(62f), 0xFF8EC5FF.toInt())
+        drawWave(c, "صوتك", app.player.refEnvelope, detLeft, y + dp(68f), detW, dp(62f), GOLD)
+        y += cardH + dp(10f)
+
+        // خطوات المزامنة
+        val stepNames = arrayOf("استماع", "مطابقة", "تطبيق", "متزامن")
+        val cur = when {
+            !eng.enabled -> -1
+            info.phase == SyncBrain.Phase.LOCKED -> 3
+            info.phase == SyncBrain.Phase.APPLYING -> 2
+            info.phase == SyncBrain.Phase.SEARCHING -> 1
+            else -> 0
+        }
+        val sw = (detW - dp(18f)) / 4f
+        for (k in 0 until 4) {
+            val xr = detRight - k * (sw + dp(6f))
+            val on = k <= cur
+            fillRR(xr - sw, y, xr, y + dp(5f), dp(3f), if (on) chipColor else 0x26FFFFFF, c)
+            drawText(c, stepNames[k], xr, y + dp(21f), 12f, if (k == cur) Color.WHITE else MUTED, true, bold = k == cur)
+        }
+        y += dp(32f)
+
+        // سطور صغيرة
+        drawText(c, fit("الالتقاط: ${eng.capture}", detW, 12f), detRight, y + dp(10f), 12f, if (eng.capturing) MUTED else RED, true)
+        y += dp(17f)
+        drawText(c, fit("الريسيفر: ${eng.control}", detW, 12f), detRight, y + dp(10f), 12f, MUTED, true)
+        y += dp(17f)
         if (eng.lastAction.isNotEmpty()) {
-            drawText(c, fit("آخر إجراء: ${eng.lastAction}", detW, 13f), detRight, y + dp(12f), 13f, GRAY, true)
+            drawText(c, fit("آخر إجراء: ${eng.lastAction}", detW, 12f), detRight, y + dp(10f), 12f, MUTED, true)
         }
 
-        // تلميح الأزرار
+        // شريط تلميحات الأزرار
+        fillRR(pad, h - dp(30f), w - pad, h - dp(10f), dp(10f), 0x10FFFFFF, c)
         text.textSize = dp(12f)
-        text.color = 0x80FFFFFF.toInt()
+        text.color = 0xB3FFFFFF.toInt()
         text.isFakeBoldText = false
         text.textAlign = Paint.Align.CENTER
         c.drawText(
             if (dd > 0) "▲ ▼ تنقل      OK اختيار      رجوع للخلف" else "◂ ▸ تغيير      OK تنفيذ      رجوع إغلاق",
-            w / 2f, h - dp(14f), text,
+            w / 2f, h - dp(16f), text,
         )
     }
 
