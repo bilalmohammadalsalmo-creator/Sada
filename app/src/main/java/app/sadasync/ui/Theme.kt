@@ -174,8 +174,8 @@ fun TvButton(
 fun SadaCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(
         modifier
-            .background(Surf1, RoundedCornerShape(24.dp))
-            .border(1.dp, Line, RoundedCornerShape(24.dp))
+            .background(Brush.verticalGradient(listOf(Surf2.copy(alpha = 0.95f), Surf1)), RoundedCornerShape(24.dp))
+            .border(1.dp, Brush.verticalGradient(listOf(Accent.copy(alpha = 0.45f), Line)), RoundedCornerShape(24.dp))
             .padding(24.dp),
     ) { content() }
 }
