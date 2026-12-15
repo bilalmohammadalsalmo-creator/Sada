@@ -11,7 +11,7 @@ class Prefs(ctx: Context) {
         const val CONTROL_ADB = 2
         const val CONTROL_MEDIA = 3
 
-        const val DEF_OPEN_APP_KEY = KeyEvent.KEYCODE_MEDIA_REWIND
+        const val DEF_OPEN_APP_KEY = 0 // معطّل حتى يختار المستخدم زرًا
         const val DEF_VOICE_MUTE_KEY = KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
         const val DEF_REFRESH_AUDIO_KEY = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
     }
@@ -37,7 +37,7 @@ class Prefs(ctx: Context) {
 
     /** الزر الذي يفتح اللوحة عند الضغط عليه مرتين. الافتراضي: الزر الأحمر. */
     var triggerKey: Int
-        get() = sp.getInt("trigger_key", KeyEvent.KEYCODE_PROG_RED)
+        get() = sp.getInt("trigger_key", KeyEvent.KEYCODE_MEDIA_REWIND)
         set(v) = sp.edit().putInt("trigger_key", v).apply()
 
     var autoResyncOnChannelChange: Boolean
@@ -143,6 +143,25 @@ class Prefs(ctx: Context) {
     var refreshAudioKey: Int
         get() = sp.getInt("refresh_audio_key", DEF_REFRESH_AUDIO_KEY)
         set(v) = sp.edit().putInt("refresh_audio_key", v).apply()
+
+    /** شفافية اللوحة العائمة بالمئة (30 شفافة جدًا … 100 معتمة). */
+    var panelOpacity: Int
+        get() = sp.getInt("panel_opacity", 92).coerceIn(30, 100)
+        set(v) = sp.edit().putInt("panel_opacity", v.coerceIn(30, 100)).apply()
+
+    /** ثواني الخمول التي تختفي بعدها اللوحة العائمة (0 = لا تختفي وحدها). */
+    var panelIdleSec: Int
+        get() = sp.getInt("panel_idle_sec", 20)
+        set(v) = sp.edit().putInt("panel_idle_sec", v).apply()
+
+    /** ملخص الزاوية: 0 = حتى تمام المزامنة، 1 = مدة محددة من بدء المزامنة، 2 = دائم. */
+    var badgeMode: Int
+        get() = sp.getInt("badge_mode", 0)
+        set(v) = sp.edit().putInt("badge_mode", v).apply()
+
+    var badgeSeconds: Int
+        get() = sp.getInt("badge_seconds", 60)
+        set(v) = sp.edit().putInt("badge_seconds", v).apply()
 
     /** يعيد أزرار الريموت الأربعة إلى قيمها الافتراضية. */
     fun resetKeys() {

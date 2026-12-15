@@ -52,8 +52,11 @@ class PanelAccessibilityService : AccessibilityService() {
         val playing = app.player.ui.value.playing
         if (playing && !badgePlaying) eng.restartSyncClock() // عند الضغط على «تشغيل» يبدأ العدّاد من الصفر
         badgePlaying = playing
-        val on = app.prefs.activated && eng.ui.value.enabled && playing && panel == null &&
-            ((!done && sec < 240) || (done && since in 0..3000))
+        val on = app.prefs.activated && panel == null && when (app.prefs.badgeMode) {
+            2 -> playing || eng.ui.value.enabled
+            1 -> playing && eng.ui.value.enabled && eng.sinceStartMs() < app.prefs.badgeSeconds * 1000L
+            else -> eng.ui.value.enabled && playing && ((!done && sec < 240) || (done && since in 0..3000))
+        }
         if (!on) {
             badge?.let { try { wm.removeView(it) } catch (_: Exception) {} }
             badge = null
@@ -106,7 +109,8 @@ class PanelAccessibilityService : AccessibilityService() {
     private val ticker = object : Runnable {
         override fun run() {
             val p = panel ?: return
-            if (!p.waitingSecondTap && SystemClock.uptimeMillis() - lastInteraction > IDLE_HIDE_MS) {
+            val idle = App.instance.prefs.panelIdleSec
+            if (idle > 0 && !p.waitingSecondTap && SystemClock.uptimeMillis() - lastInteraction > idle * 1000L) {
                 hidePanel()
                 return
             }
@@ -293,6 +297,9 @@ class PanelAccessibilityService : AccessibilityService() {
         }
 
         if (panel != null) return handlePanelKey(event)
+
+        // اللوحة أُغلقت للتو: ضغطات الاتجاهات المتأخرة لا تُمرَّر للتلفاز حتى لا تبدّل القناة بالخطأ
+        if (SystemClock.uptimeMillis() - panelClosedAt < 700 && isNavKey(code)) return true
 
         // ضغطة طويلة على Back أثناء التعليق: نوقف صدى كله (وليس ضغطة Back العادية)
         if (code == KeyEvent.KEYCODE_BACK && app.prefs.longBackStops &&
@@ -483,8 +490,15 @@ class PanelAccessibilityService : AccessibilityService() {
         handler.postDelayed(ticker, 250)
     }
 
+    private var panelClosedAt = 0L
+
+    private fun isNavKey(code: Int) = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN ||
+        code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT ||
+        code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+
     private fun hidePanel() {
         handler.removeCallbacks(ticker)
+        if (panel != null) { panelClosedAt = SystemClock.uptimeMillis(); AppLog.d("panel hidden") }
         panel?.let {
             try {
                 wm.removeView(it)
