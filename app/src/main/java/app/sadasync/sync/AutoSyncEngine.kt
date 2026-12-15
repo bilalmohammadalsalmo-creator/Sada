@@ -548,6 +548,8 @@ class AutoSyncEngine(
     fun onChannelChange() {
         repairBudgetMs = REPAIR_BUDGET_MS
         videoTrusted = false
+        // الأمر المباشر لا يقرأ القيمة الحقيقية من القائمة: بعد تغيير القناة يرجع تأخير الصورة صفرًا
+        if (prefs.directDelayOk) prefs.videoDelayMs = 0
         afterChannelChange = true
         if (!running) return
         mark("تغيير القناة", restart = true)
@@ -749,6 +751,16 @@ class AutoSyncEngine(
 
     private suspend fun execute(a: SyncBrain.Action) {
         val have = pc.ui.value.delayMs
+        // الريسيفر ينسى تأخير الصورة عند مغادرة القناة أو فتح القائمة أو التطبيقات: إن ظهر فرق يساوي تقريبًا التأخير المسجَّل
+        // فالتأخير ضاع فعلًا، فنعتبره صفرًا حتى لا نبني الخطوة التالية على رقم قديم
+        if (a is SyncBrain.Action.DelayVideo && prefs.directDelayOk && prefs.videoDelayMs >= 1_500 &&
+            abs(a.rawOffsetMs - prefs.videoDelayMs) <= 600
+        ) {
+            detail("الفرق ${a.rawOffsetMs} م.ث يساوي تأخير الصورة المسجَّل ${prefs.videoDelayMs}: الريسيفر نسي التأخير، أعتبره صفرًا")
+            note("الريسيفر نسي تأخير الصورة (غادرت القناة؟): أعيد ضبطه")
+            prefs.videoDelayMs = 0
+            repairUntilNs = 0L
+        }
         val repair = System.nanoTime() < repairUntilNs
         detail("قرار: ${when (a) {
             is SyncBrain.Action.DelayVideo -> "فرق موجب ${a.rawOffsetMs} م.ث (صوتك متأخر)"

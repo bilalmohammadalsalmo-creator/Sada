@@ -146,7 +146,7 @@ class Prefs(ctx: Context) {
 
     /** شفافية اللوحة العائمة بالمئة (30 شفافة جدًا … 100 معتمة). */
     var panelOpacity: Int
-        get() = sp.getInt("panel_opacity", 92).coerceIn(30, 100)
+        get() = sp.getInt("panel_opacity", 100).coerceIn(30, 100)
         set(v) = sp.edit().putInt("panel_opacity", v.coerceIn(30, 100)).apply()
 
     /** ثواني الخمول التي تختفي بعدها اللوحة العائمة (0 = لا تختفي وحدها). */

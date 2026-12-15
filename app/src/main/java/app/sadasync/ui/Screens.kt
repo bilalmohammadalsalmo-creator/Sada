@@ -78,7 +78,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.sadasync.App
-import app.sadasync.overlay.SourceLogo
 import app.sadasync.BuildConfig
 import app.sadasync.data.SupportReporter
 import app.sadasync.epg.TvGuide
@@ -515,7 +514,7 @@ private fun LibraryTab() {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(20.dp),
                         ) {
-                            SourceLogo(s.name, 80.dp)
+                            app.sadasync.overlay.SourceLogo(s.name, 80.dp)
                             val guideTick by TvGuide.tick.collectAsState()
                             val guideList by TvGuide.matches.collectAsState()
                             val matchText = remember(guideTick, guideList, s.name) { TvGuide.textFor(s.name) }
@@ -865,6 +864,7 @@ private fun DiagnosticsTab() {
         }
     }
 
+    CompositionLocalProvider(LocalFramedCards provides true) {
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PageHeader(SadaIcon.Pulse, "التشخيص", "إن لم تعمل المزامنة، هنا تعرف أي جزء ناقص")
 
@@ -966,6 +966,7 @@ private fun DiagnosticsTab() {
             Text(log.ifEmpty { "—" }, style = MaterialTheme.typography.bodySmall, color = Muted)
         }
         Spacer(Modifier.height(24.dp))
+    }
     }
 }
 

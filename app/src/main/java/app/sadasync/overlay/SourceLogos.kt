@@ -40,6 +40,20 @@ object SourceLogos {
         }
     }
 
+    private val foxBmp: android.graphics.Bitmap? by lazy {
+        runCatching { android.graphics.BitmapFactory.decodeResource(app.sadasync.App.instance.resources, app.sadasync.R.drawable.logo_fox) }.getOrNull()
+    }
+    private val anisBmp: android.graphics.Bitmap? by lazy {
+        runCatching { android.graphics.BitmapFactory.decodeResource(app.sadasync.App.instance.resources, app.sadasync.R.drawable.logo_anis) }.getOrNull()
+    }
+
+    private fun bmp(c: Canvas, b: android.graphics.Bitmap, cx: Float, cy: Float, s: Float) {
+        p.shader = null
+        p.isFilterBitmap = true
+        rect.set(cx - s / 2f, cy - s / 2f, cx + s / 2f, cy + s / 2f)
+        c.drawBitmap(b, null, rect, p)
+    }
+
     private val palette = intArrayOf(
         0xFF6C4DFF.toInt(), 0xFF0EA5A5.toInt(), 0xFFE0568C.toInt(), 0xFF3B82F6.toInt(),
         0xFFE08A1E.toInt(), 0xFF22A06B.toInt(), 0xFF8B5CF6.toInt(), 0xFFD9534F.toInt(),
@@ -72,7 +86,7 @@ object SourceLogos {
         p.typeface = Typeface.DEFAULT_BOLD
         val r = s / 2f
         when (kindOf(name)) {
-            Kind.FOX -> {
+            Kind.FOX -> if (foxBmp != null) bmp(c, foxBmp!!, cx, cy, s) else {
                 disc(c, cx, cy, r, Color.WHITE)
                 val k = r * 0.78f
                 // الأذنان والوجه البرتقالي
@@ -87,7 +101,7 @@ object SourceLogos {
                 disc(c, cx + k * 0.38f, cy - k * 0.02f, k * 0.09f, 0xFF2B1204.toInt())
                 disc(c, cx, cy + k * 0.86f, k * 0.11f, 0xFF2B1204.toInt())
             }
-            Kind.ANIS -> {
+            Kind.ANIS -> if (anisBmp != null) bmp(c, anisBmp!!, cx, cy, s) else {
                 p.style = Paint.Style.FILL
                 p.color = Color.WHITE
                 rect.set(cx - r, cy - r, cx + r, cy + r)
