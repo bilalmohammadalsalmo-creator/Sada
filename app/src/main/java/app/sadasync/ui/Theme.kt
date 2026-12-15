@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -169,13 +170,21 @@ fun TvButton(
     }
 }
 
-/** بطاقة ثابتة (غير قابلة للتركيز). */
+/** داخل صفحة التشخيص تصير كل بطاقة قابلة للوقوف عليها بالريموت (إطار يحيط بها) كي تُصوَّر. */
+val LocalFramedCards = androidx.compose.runtime.compositionLocalOf { false }
+
+/** بطاقة؛ تكون قابلة للتركيز بالريموت (بإطار مضيء) حيث يطلب [LocalFramedCards]. */
 @Composable
 fun SadaCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val framed = LocalFramedCards.current
+    val src = remember { MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
     Column(
         modifier
+            .then(if (framed) Modifier.focusable(interactionSource = src) else Modifier)
             .background(Brush.verticalGradient(listOf(Surf2.copy(alpha = 0.95f), Surf1)), RoundedCornerShape(24.dp))
             .border(1.dp, Brush.verticalGradient(listOf(Accent.copy(alpha = 0.45f), Line)), RoundedCornerShape(24.dp))
+            .then(if (framed && focused) Modifier.border(4.dp, AccentHi, RoundedCornerShape(24.dp)) else Modifier)
             .padding(24.dp),
     ) { content() }
 }

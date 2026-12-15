@@ -254,14 +254,14 @@ class PanelView(ctx: Context) : View(ctx) {
             rect.set(l, y, r, y + rh)
             paint.style = Paint.Style.FILL
             if (i == ddSel) {
-                paint.color = 0x552EC4B6
+                paint.color = solid(0x552EC4B6.toInt())
                 c.drawRoundRect(rect, dp(12f), dp(12f), paint)
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = dp(2f)
                 paint.color = TEAL_HI
                 c.drawRoundRect(rect, dp(12f), dp(12f), paint)
             } else {
-                paint.color = 0x14FFFFFF
+                paint.color = solid(0x14FFFFFF.toInt())
                 c.drawRoundRect(rect, dp(12f), dp(12f), paint)
             }
             val isCur = e.src != null && e.src.id == curId
@@ -309,7 +309,7 @@ class PanelView(ctx: Context) : View(ctx) {
 
     private fun drawText(c: Canvas, s: String, x: Float, y: Float, sizeDp: Float, color: Int, right: Boolean, bold: Boolean = false) {
         text.textSize = dp(sizeDp)
-        text.color = color
+        text.color = solid(color)
         text.isFakeBoldText = bold
         text.textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
         c.drawText(s, x, y, text)
@@ -336,13 +336,24 @@ class PanelView(ctx: Context) : View(ctx) {
     private val logo: android.graphics.Bitmap? by lazy {
         runCatching { android.graphics.BitmapFactory.decodeResource(resources, R.drawable.app_logo) }.getOrNull()
     }
-    private val timeFmt = java.text.SimpleDateFormat("HH:mm", Locale.US)
+    private val timeFmt = java.text.SimpleDateFormat("h:mm", Locale.US)
     private val dateFmt = java.text.SimpleDateFormat("EEEE d MMMM", Locale("ar"))
+
+    /** كامل الإعتام (100%): نحوّل كل لون شبه شفاف إلى لون معتم مكافئ، فبعض الريسيفرات تُفسد المزج الشفاف فوق الفيديو. */
+    private val solidMode get() = app.prefs.panelOpacity >= 100
+    private fun solid(color: Int): Int {
+        val a = color ushr 24
+        if (!solidMode || a == 255) return color
+        val base = 0x0B1424
+        val f = a / 255f
+        fun ch(sh: Int) = (((color shr sh) and 0xFF) * f + ((base shr sh) and 0xFF) * (1 - f)).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
 
     private fun fillRR(l: Float, t: Float, r: Float, b: Float, rad: Float, color: Int, c: Canvas) {
         paint.style = Paint.Style.FILL
         paint.shader = null
-        paint.color = color
+        paint.color = solid(color)
         rect.set(l, t, r, b)
         c.drawRoundRect(rect, rad, rad, paint)
     }
@@ -351,14 +362,14 @@ class PanelView(ctx: Context) : View(ctx) {
         paint.style = Paint.Style.STROKE
         paint.shader = null
         paint.strokeWidth = dp(wDp)
-        paint.color = color
+        paint.color = solid(color)
         rect.set(l, t, r, b)
         c.drawRoundRect(rect, rad, rad, paint)
     }
 
     private fun gradRR(l: Float, t: Float, r: Float, b: Float, rad: Float, c0: Int, c1: Int, c: Canvas) {
         paint.style = Paint.Style.FILL
-        paint.shader = android.graphics.LinearGradient(l, t, r, b, c0, c1, android.graphics.Shader.TileMode.CLAMP)
+        paint.shader = android.graphics.LinearGradient(l, t, r, b, solid(c0), solid(c1), android.graphics.Shader.TileMode.CLAMP)
         rect.set(l, t, r, b)
         c.drawRoundRect(rect, rad, rad, paint)
         paint.shader = null
@@ -380,15 +391,17 @@ class PanelView(ctx: Context) : View(ctx) {
         // ----- الخلفية: تدرّج داكن + توهّج خفيف + خط لوني علوي
         val opA = (app.prefs.panelOpacity * 255 / 100) shl 24
         gradRR(0f, 0f, w, h, dp(24f), opA or 0x0F1B31, opA or 0x070D18, c)
-        paint.style = Paint.Style.FILL
-        paint.shader = android.graphics.RadialGradient(
-            w * 0.25f, 0f, w * 0.7f, 0x332EC4B6, 0x002EC4B6, android.graphics.Shader.TileMode.CLAMP,
-        )
-        rect.set(0f, 0f, w, h)
-        c.drawRoundRect(rect, dp(24f), dp(24f), paint)
-        paint.shader = null
+        if (!solidMode) {
+            paint.style = Paint.Style.FILL
+            paint.shader = android.graphics.RadialGradient(
+                w * 0.25f, 0f, w * 0.7f, 0x332EC4B6, 0x002EC4B6, android.graphics.Shader.TileMode.CLAMP,
+            )
+            rect.set(0f, 0f, w, h)
+            c.drawRoundRect(rect, dp(24f), dp(24f), paint)
+            paint.shader = null
+        }
         strokeRR(dp(0.5f), dp(0.5f), w - dp(0.5f), h - dp(0.5f), dp(24f), 0x40FFFFFF, 1f, c)
-        gradRR(dp(40f), 0f, w - dp(40f), dp(3f), dp(2f), 0x002EC4B6, TEAL, c)
+        gradRR(dp(40f), 0f, w - dp(40f), dp(3f), dp(2f), 0xFF14574F.toInt(), TEAL, c)
 
         val p = app.player.ui.value
         val eng = app.autoSync.ui.value
@@ -407,7 +420,12 @@ class PanelView(ctx: Context) : View(ctx) {
         drawText(c, "تعليقك العربي، مضبوط مع الصورة", nameX, hy + dp(43f), 12f, MUTED, true)
 
         val now = java.util.Date()
-        drawText(c, timeFmt.format(now), pad, hy + dp(28f), 28f, Color.WHITE, false, bold = true)
+        val timeStr = timeFmt.format(now)
+        drawText(c, timeStr, pad, hy + dp(28f), 28f, Color.WHITE, false, bold = true)
+        text.textSize = dp(28f)
+        val tw0 = text.measureText(timeStr)
+        val pm = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) >= 12
+        drawText(c, if (pm) "م" else "ص", pad + tw0 + dp(6f), hy + dp(28f), 14f, TEAL_HI, false, bold = true)
         drawText(c, dateFmt.format(now), pad, hy + dp(45f), 12f, MUTED, false)
 
         text.textSize = dp(15f)
@@ -454,21 +472,23 @@ class PanelView(ctx: Context) : View(ctx) {
         var y = top
 
         // العدّاد الدائري (نسخة عدّاد ملخص الزاوية) على اليسار، والشعار والاسم على اليمين
-        val (clkSec, clkDone) = app.autoSync.syncClock()
+        val (clkSec0, clkDone) = app.autoSync.syncClock()
+        val clkActive = eng.enabled || clkDone
+        val clkSec = if (clkActive) clkSec0 else 0L
         val ringS = dp(58f)
         val rcx = detLeft + ringS / 2f
         val rcy = y + ringS / 2f
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = dp(5f)
         paint.strokeCap = Paint.Cap.ROUND
-        paint.color = 0x26FFFFFF
+        paint.color = solid(0x26FFFFFF.toInt())
         rect.set(rcx - ringS / 2f + dp(4f), rcy - ringS / 2f + dp(4f), rcx + ringS / 2f - dp(4f), rcy + ringS / 2f - dp(4f))
         c.drawArc(rect, 0f, 360f, false, paint)
         paint.color = if (clkDone) GREEN else chipColor
-        c.drawArc(rect, -90f, if (clkDone) 360f else (clkSec % 60) / 60f * 360f, false, paint)
+        if (clkActive) c.drawArc(rect, -90f, if (clkDone) 360f else (clkSec % 60) / 60f * 360f, false, paint)
         paint.strokeCap = Paint.Cap.BUTT
-        drawTextC(c, if (clkDone) "✓" else "$clkSec", rcx, rcy + dp(5f), 17f, if (clkDone) GREEN else Color.WHITE)
-        drawTextC(c, if (clkDone) "$clkSec ث" else "ثانية", rcx, rcy + dp(19f), 10f, MUTED)
+        drawTextC(c, if (clkDone) "✓" else if (clkActive) "$clkSec" else "—", rcx, rcy + dp(5f), 17f, if (clkDone) GREEN else Color.WHITE)
+        drawTextC(c, if (clkDone) "$clkSec ث" else if (clkActive) "ثانية" else "متوقف", rcx, rcy + dp(19f), 10f, MUTED)
 
         val prog = ProgramInfo.textFor(p.source?.name)
         val titleW = detW - ringS - dp(16f) - dp(58f)
@@ -582,7 +602,7 @@ class PanelView(ctx: Context) : View(ctx) {
             c.drawRoundRect(rect, bw * 0.3f, bw * 0.3f, paint)
         }
         // خط أساس
-        paint.color = 0x22FFFFFF
+        paint.color = solid(0x22FFFFFF.toInt())
         rect.set(x0, mid - dp(0.5f), x1, mid + dp(0.5f))
         c.drawRect(rect, paint)
         return peak
