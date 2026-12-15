@@ -199,6 +199,9 @@ class AutoSyncEngine(
         return ((end - marksStartNs) / 1_000_000_000L) to (lk > 0)
     }
 
+    /** مللي ثانية منذ بدء المزامنة (حتى بعد تمامها). */
+    fun sinceStartMs(): Long = (System.nanoTime() - marksStartNs) / 1_000_000L
+
     /** مللي ثانية منذ تمام المزامنة، أو -1 إن لم تتم. */
     fun msSinceLocked(): Long = if (lockedAtNs > 0) (System.nanoTime() - lockedAtNs) / 1_000_000L else -1L
 

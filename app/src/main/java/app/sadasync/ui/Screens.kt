@@ -78,6 +78,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.sadasync.App
+import app.sadasync.overlay.SourceLogo
 import app.sadasync.BuildConfig
 import app.sadasync.data.SupportReporter
 import app.sadasync.epg.TvGuide
@@ -510,30 +511,22 @@ private fun LibraryTab() {
                         color = if (current) Accent.copy(alpha = 0.16f) else Surf1,
                     ) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
                         ) {
-                            Box(
-                                Modifier.size(52.dp).background(if (playingNow) Accent else Surf3, CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                SIcon(
-                                    if (playingNow) SadaIcon.Stop else SadaIcon.Play,
-                                    tint = if (playingNow) OnAccent else TextMain, iconSize = 30.dp,
-                                )
-                            }
+                            SourceLogo(s.name, 80.dp)
                             val guideTick by TvGuide.tick.collectAsState()
                             val guideList by TvGuide.matches.collectAsState()
                             val matchText = remember(guideTick, guideList, s.name) { TvGuide.textFor(s.name) }
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     s.name,
-                                    fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
+                                    fontSize = 30.sp, fontWeight = FontWeight.Bold,
                                     color = if (current) AccentHi else TextMain,
                                 )
                                 if (matchText.isNotEmpty()) {
-                                    Text(matchText, fontSize = 16.sp, color = Gold)
+                                    Text(matchText, fontSize = 21.sp, color = Gold)
                                 }
                             }
                             if (s.official) Pill("رسمي", Gold)
@@ -724,14 +717,39 @@ private fun SettingsTab() {
             TvButton("تصفير", icon = SadaIcon.Refresh) { calib = 0; prefs.calibMs = 0 }
         }
 
+        SectionLabel("اللوحة العائمة والملخص")
+        var opac by remember { mutableIntStateOf(prefs.panelOpacity) }
+        var idleSec by remember { mutableIntStateOf(prefs.panelIdleSec) }
+        var bMode by remember { mutableIntStateOf(prefs.badgeMode) }
+        var bSec by remember { mutableIntStateOf(prefs.badgeSeconds) }
+        ValueRow("شفافية اللوحة", "$opac%", "كلما قلّت النسبة صارت اللوحة أكثر شفافية. اضغط للتغيير") {
+            opac = if (opac >= 100) 40 else opac + 10
+            prefs.panelOpacity = opac
+        }
+        ValueRow("اختفاء اللوحة عند عدم اللمس", if (idleSec == 0) "لا تختفي" else "$idleSec ث", "تُغلق اللوحة وحدها بعد هذه المدة. اضغط للتغيير") {
+            val opts = listOf(10, 20, 40, 60, 0)
+            idleSec = opts[(opts.indexOf(idleSec) + 1).mod(opts.size)]
+            prefs.panelIdleSec = idleSec
+        }
+        ValueRow(
+            "ظهور ملخص الزاوية",
+            when (bMode) { 1 -> "مدة محددة"; 2 -> "دائم"; else -> "حتى المطابقة" },
+            "حتى المطابقة: يختفي بعد تمامها. مدة محددة: يختفي بعد المدة. دائم: يبقى ظاهرًا حتى بعد المطابقة",
+        ) { bMode = (bMode + 1) % 3; prefs.badgeMode = bMode }
+        if (bMode == 1) ValueRow("مدة ظهور الملخص", "$bSec ث", "تُحسب من بدء المزامنة. اضغط للتغيير") {
+            val opts = listOf(30, 60, 120, 300, 600)
+            bSec = opts[(opts.indexOf(bSec) + 1).mod(opts.size)]
+            prefs.badgeSeconds = bSec
+        }
+
         SectionLabel("أزرار الريموت")
         Text("كل زر يؤدي وظيفة واحدة، وتقدر تغيّره أو تعطّله. الأزرار أدناه تعمل أثناء مشاهدة القناة.", color = Muted, fontSize = 17.sp)
-        ValueRow("زر فتح اللوحة", keyName(trigger), "ضغطتان سريعتان تفتحان اللوحة فوق القناة") { keyMsg = ""; learning = 1 }
         ValueRow(
             "زر فتح التطبيق",
             keyLabel(openKey),
-            "يفتح صدى في أي وقت. الافتراضي: زر الترجيع للخلف",
+            "يفتح صدى في أي وقت. معطّل حتى تختار له زرًا",
         ) { keyMsg = ""; learning = 6 }
+        ValueRow("زر فتح اللوحة", keyName(trigger), "ضغطتان سريعتان تفتحان اللوحة فوق القناة") { keyMsg = ""; learning = 1 }
         ValueRow(
             "زر كتم التعليق الخارجي",
             keyLabel(voiceKey),

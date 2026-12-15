@@ -7,9 +7,9 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
-import app.sadasync.R
 import app.sadasync.epg.TvGuide
 import app.sadasync.App
+import app.sadasync.R
 import app.sadasync.data.AudioSource
 import app.sadasync.data.SourceGroups
 import app.sadasync.sync.EngineUi
@@ -235,8 +235,8 @@ class PanelView(ctx: Context) : View(ctx) {
         c.drawRoundRect(rect, dp(16f), dp(16f), paint)
         drawText(c, if (dd == 2) (ddGroup ?: "") else "اختر الصوتية", r - dp(12f), top + dp(18f), 17f, TEAL_HI, true, bold = true)
         if (dd == 2) drawText(c, "◂ رجوع", l + dp(12f), top + dp(18f), 13f, GRAY, false)
-        val rh = dp(36f)
-        val gp = dp(3f)
+        val rh = dp(72f)
+        val gp = dp(5f)
         val listTop = top + dp(32f)
         val vis = ((bottom - listTop - dp(8f)) / (rh + gp)).toInt().coerceAtLeast(3)
         if (ddEntries.isEmpty()) {
@@ -265,16 +265,14 @@ class PanelView(ctx: Context) : View(ctx) {
                 c.drawRoundRect(rect, dp(12f), dp(12f), paint)
             }
             val isCur = e.src != null && e.src.id == curId
-            drawText(c, fit(e.title, (r - l) - dp(70f), 16f), r - dp(14f), y + dp(24f), 16f, if (isCur) GREEN else Color.WHITE, true, bold = isCur)
-            // اسم المباراة بجانب اسم الصوتية (من جدول المباريات)
+            SourceLogos.draw(c, e.title, r - dp(14f) - dp(26f), y + rh / 2f, dp(52f))
+            val tx = r - dp(14f) - dp(52f) - dp(12f)
             val m = if (e.src != null) TvGuide.textFor(e.src.name) else ""
-            if (m.isNotEmpty()) {
-                val used: Float = dp(14f) + e.title.length.toFloat() * dp(8.6f) + dp(16f)
-                val room: Float = (r - l) - used - dp(44f)
-                if (room > dp(60f)) drawText(c, fit(m, room, 13f), r - used, y + dp(24f), 13f, GOLD, true)
-            }
+            val ty = if (m.isNotEmpty()) y + dp(32f) else y + dp(44f)
+            drawText(c, fit(e.title, tx - l - dp(70f), 22f), tx, ty, 22f, if (isCur) GREEN else Color.WHITE, true, bold = true)
+            if (m.isNotEmpty()) drawText(c, fit(m, tx - l - dp(70f), 15f), tx, y + dp(57f), 15f, GOLD, true)
             val sub = if (isCur) "✓" else e.sub
-            if (sub.isNotEmpty()) drawText(c, sub, l + dp(14f), y + dp(24f), 14f, if (isCur) GREEN else GOLD, false)
+            if (sub.isNotEmpty()) drawText(c, sub, l + dp(16f), y + dp(44f), 18f, if (isCur) GREEN else GOLD, false)
         }
         if (ddScroll > 0) drawText(c, "▲", (l + r) / 2f, listTop - dp(2f), 11f, GRAY, false)
         if (ddScroll + vis < ddEntries.size) drawText(c, "▼", (l + r) / 2f, bottom - dp(4f), 11f, GRAY, false)
@@ -314,6 +312,14 @@ class PanelView(ctx: Context) : View(ctx) {
         text.color = color
         text.isFakeBoldText = bold
         text.textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
+        c.drawText(s, x, y, text)
+    }
+
+    private fun drawTextC(c: Canvas, s: String, x: Float, y: Float, sizeDp: Float, color: Int) {
+        text.textSize = dp(sizeDp)
+        text.color = color
+        text.isFakeBoldText = true
+        text.textAlign = Paint.Align.CENTER
         c.drawText(s, x, y, text)
     }
 
@@ -372,7 +378,8 @@ class PanelView(ctx: Context) : View(ctx) {
         val pad = dp(22f)
 
         // ----- الخلفية: تدرّج داكن + توهّج خفيف + خط لوني علوي
-        gradRR(0f, 0f, w, h, dp(24f), 0xF50F1B31.toInt(), 0xF5070D18.toInt(), c)
+        val opA = (app.prefs.panelOpacity * 255 / 100) shl 24
+        gradRR(0f, 0f, w, h, dp(24f), opA or 0x0F1B31, opA or 0x070D18, c)
         paint.style = Paint.Style.FILL
         paint.shader = android.graphics.RadialGradient(
             w * 0.25f, 0f, w * 0.7f, 0x332EC4B6, 0x002EC4B6, android.graphics.Shader.TileMode.CLAMP,
@@ -438,7 +445,7 @@ class PanelView(ctx: Context) : View(ctx) {
             }
         }
 
-        if (dd > 0) drawDropdown(c, menuLeft, menuRight, top, h)
+        if (dd > 0) drawDropdown(c, menuLeft - dp(190f), menuRight, top, h)
 
         // ----- التفاصيل (اليسار)
         val detLeft = pad
@@ -446,16 +453,32 @@ class PanelView(ctx: Context) : View(ctx) {
         val detW = detRight - detLeft
         var y = top
 
-        // المصدر الحالي والمباراة
+        // العدّاد الدائري (نسخة عدّاد ملخص الزاوية) على اليسار، والشعار والاسم على اليمين
+        val (clkSec, clkDone) = app.autoSync.syncClock()
+        val ringS = dp(58f)
+        val rcx = detLeft + ringS / 2f
+        val rcy = y + ringS / 2f
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = dp(5f)
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.color = 0x26FFFFFF
+        rect.set(rcx - ringS / 2f + dp(4f), rcy - ringS / 2f + dp(4f), rcx + ringS / 2f - dp(4f), rcy + ringS / 2f - dp(4f))
+        c.drawArc(rect, 0f, 360f, false, paint)
+        paint.color = if (clkDone) GREEN else chipColor
+        c.drawArc(rect, -90f, if (clkDone) 360f else (clkSec % 60) / 60f * 360f, false, paint)
+        paint.strokeCap = Paint.Cap.BUTT
+        drawTextC(c, if (clkDone) "✓" else "$clkSec", rcx, rcy + dp(5f), 17f, if (clkDone) GREEN else Color.WHITE)
+        drawTextC(c, if (clkDone) "$clkSec ث" else "ثانية", rcx, rcy + dp(19f), 10f, MUTED)
+
         val prog = ProgramInfo.textFor(p.source?.name)
-        drawText(c, fit(p.source?.name ?: "لم تختر مصدرًا", detW, 21f), detRight, y + dp(20f), 21f, Color.WHITE, true, bold = true)
-        y += dp(27f)
-        if (prog.isNotEmpty()) {
-            drawText(c, fit(prog, detW, 14f), detRight, y + dp(12f), 14f, GOLD, true)
-            y += dp(20f)
-        }
-        drawText(c, fit(info.text, detW, 13f), detRight, y + dp(12f), 13f, chipColor, true)
-        y += dp(22f)
+        val titleW = detW - ringS - dp(16f) - dp(58f)
+        val nameStr = p.source?.name ?: "لم تختر مصدرًا"
+        SourceLogos.draw(c, nameStr, detRight - dp(26f), y + dp(29f), dp(52f))
+        val tr = detRight - dp(64f)
+        drawText(c, fit(nameStr, titleW, 21f), tr, y + dp(24f), 21f, Color.WHITE, true, bold = true)
+        if (prog.isNotEmpty()) drawText(c, fit(prog, titleW, 14f), tr, y + dp(42f), 14f, GOLD, true)
+        drawText(c, fit(info.text, titleW, 13f), tr, y + dp(if (prog.isNotEmpty()) 58f else 44f), 13f, chipColor, true)
+        y += dp(66f)
 
         // ثلاث بلاطات: الفرق · صوتك · الصورة
         val tw = (detW - dp(16f)) / 3f
