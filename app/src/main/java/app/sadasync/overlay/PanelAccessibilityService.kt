@@ -473,7 +473,8 @@ class PanelAccessibilityService : AccessibilityService() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT,
+            // بكامل الإعتام نجعل النافذة نفسها معتمة (OPAQUE): الريسيفر كان يمزج النافذة الشفافة مع الفيديو فيبدو كل شيء باهتًا
+            if (App.instance.prefs.panelOpacity >= 100) PixelFormat.OPAQUE else PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.RIGHT
             x = (32 * resources.displayMetrics.density).toInt()

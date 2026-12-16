@@ -389,6 +389,7 @@ class PanelView(ctx: Context) : View(ctx) {
         val pad = dp(22f)
 
         // ----- الخلفية: تدرّج داكن + توهّج خفيف + خط لوني علوي
+        if (solidMode) c.drawColor(0xFF0B1424.toInt()) // نافذة معتمة: املأ كل البكسلات بما فيها الزوايا
         val opA = (app.prefs.panelOpacity * 255 / 100) shl 24
         gradRR(0f, 0f, w, h, dp(24f), opA or 0x0F1B31, opA or 0x070D18, c)
         if (!solidMode) {
