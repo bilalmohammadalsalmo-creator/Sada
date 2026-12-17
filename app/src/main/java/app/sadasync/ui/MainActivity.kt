@@ -15,7 +15,7 @@ import app.sadasync.data.UpdateChecker
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { SadaTheme { Root() } }
+        setContent { SadaTheme { AdaptiveScale { Root() } } }
     }
 
     override fun onResume() {
