@@ -518,7 +518,8 @@ private fun LibraryTab() {
                             SourceLogo(s.name, 80.dp)
                             val guideTick by TvGuide.tick.collectAsState()
                             val guideList by TvGuide.matches.collectAsState()
-                            val matchText = remember(guideTick, guideList, s.name) { TvGuide.textFor(s.name) }
+                            val matchText = remember(guideTick, guideList, s.name) { TvGuide.titleFor(s.name) }
+                            val matchTime = remember(guideTick, guideList, s.name) { TvGuide.timeFor(s.name) }
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     s.name,
@@ -527,6 +528,7 @@ private fun LibraryTab() {
                                 )
                                 if (matchText.isNotEmpty()) {
                                     Text(matchText, fontSize = 21.sp, color = Gold)
+                                    if (matchTime.isNotEmpty()) Text("⏱ " + matchTime, fontSize = 18.sp, color = Muted)
                                 }
                             }
                             if (s.official) Pill("رسمي", Gold)
@@ -718,14 +720,9 @@ private fun SettingsTab() {
         }
 
         SectionLabel("اللوحة العائمة والملخص")
-        var opac by remember { mutableIntStateOf(prefs.panelOpacity) }
         var idleSec by remember { mutableIntStateOf(prefs.panelIdleSec) }
         var bMode by remember { mutableIntStateOf(prefs.badgeMode) }
         var bSec by remember { mutableIntStateOf(prefs.badgeSeconds) }
-        ValueRow("شفافية اللوحة", "$opac%", "كلما قلّت النسبة صارت اللوحة أكثر شفافية. اضغط للتغيير") {
-            opac = if (opac >= 100) 40 else opac + 10
-            prefs.panelOpacity = opac
-        }
         ValueRow("اختفاء اللوحة عند عدم اللمس", if (idleSec == 0) "لا تختفي" else "$idleSec ث", "تُغلق اللوحة وحدها بعد هذه المدة. اضغط للتغيير") {
             val opts = listOf(10, 20, 40, 60, 0)
             idleSec = opts[(opts.indexOf(idleSec) + 1).mod(opts.size)]

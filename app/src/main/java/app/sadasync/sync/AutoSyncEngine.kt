@@ -557,6 +557,32 @@ class AutoSyncEngine(
         synchronized(brain) { brain.onChannelRestart(System.nanoTime() + 1_500_000_000L) }
     }
 
+    @Volatile private var returning = false
+
+    /**
+     * عاد المستخدم للتلفاز بعد أن خرج لقائمة التطبيقات: الريسيفر على الأرجح نسي تأخير الصورة
+     * فنعيد ضبط القيمة المحفوظة (أمر مطلق، آمن للتكرار) ونعيد التحقق من التطابق.
+     */
+    fun onReturnedToTv() {
+        if (!running || returning) return
+        val v = prefs.videoDelayMs
+        if (v < 500 || !prefs.directDelayOk) return
+        returning = true
+        scope.launch {
+            try {
+                note("عدتَ للتلفاز: أعيد تأخير الصورة ${v / 1000.0} ث")
+                val r = control.setVideoDelay(v)
+                if (!r.ok) { videoTrusted = false; return@launch }
+                videoTrusted = true
+                wasLocked = false
+                allowMeasuring()
+                synchronized(brain) { brain.onVideoShifted(System.nanoTime() + (r.appliedMs + 14_000L) * 1_000_000L) }
+            } finally {
+                returning = false
+            }
+        }
+    }
+
     /** انقطع صوتنا أو حُدّث: نُبقي التأخير والمعايرة كما هي، ونتحقق من صوتنا الجديد فقط. */
     private fun onAudioDisturbed() {
         if (!running) return

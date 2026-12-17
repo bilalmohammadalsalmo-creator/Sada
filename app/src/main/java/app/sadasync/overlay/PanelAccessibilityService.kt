@@ -43,6 +43,41 @@ class PanelAccessibilityService : AccessibilityService() {
         }
     }
 
+    // ---- الخروج من الريسيفر للتطبيقات ثم العودة: الريسيفر ينسى تأخير الصورة، فنعيده
+    private var awayPolls = 0
+    private var awaySinceMs = 0L
+    private val awayTick = object : Runnable {
+        override fun run() {
+            try { checkAway() } catch (e: Exception) { AppLog.d("away: $e") }
+            handler.postDelayed(this, 2000)
+        }
+    }
+
+    private fun activeAppPackage(): String? {
+        val ws = windows ?: return null
+        for (i in 0 until ws.size) {
+            val w = ws[i]
+            if (w.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION || !w.isActive) continue
+            return w.root?.packageName?.toString()
+        }
+        return null
+    }
+
+    private fun checkAway() {
+        val app = App.instance
+        val eng = app.autoSync
+        if (!eng.running || app.prefs.videoDelayMs < 500 || !app.prefs.directDelayOk) { awayPolls = 0; awaySinceMs = 0L; return }
+        val pkg = activeAppPackage() ?: return
+        if (pkg == RECEIVER_UI_PKG) {
+            val away = awaySinceMs
+            awayPolls = 0; awaySinceMs = 0L
+            if (away > 0 && System.currentTimeMillis() - away >= 3000L) eng.onReturnedToTv()
+        } else {
+            awayPolls++
+            if (awayPolls >= 2 && awaySinceMs == 0L) awaySinceMs = System.currentTimeMillis()
+        }
+    }
+
     private fun updateBadge() {
         val app = App.instance
         val eng = app.autoSync
@@ -134,6 +169,8 @@ class PanelAccessibilityService : AccessibilityService() {
         App.instance.autoSync.control.direct.onResult = { msg -> handler.post { showHud(msg, true) } }
         handler.removeCallbacks(badgeTick)
         handler.post(badgeTick)
+        handler.removeCallbacks(awayTick)
+        handler.postDelayed(awayTick, 2000)
         instance = this
         subtitles = SubtitleOverlay(this, wm)
         if (App.instance.subs.prefs.enabled) App.instance.subs.start()
@@ -213,6 +250,7 @@ class PanelAccessibilityService : AccessibilityService() {
         if (instance === this) instance = null
         subtitles?.destroy(); subtitles = null
         handler.removeCallbacks(badgeTick)
+        handler.removeCallbacks(awayTick)
         badge?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         badge = null
         removeHud()
@@ -474,7 +512,7 @@ class PanelAccessibilityService : AccessibilityService() {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             // بكامل الإعتام نجعل النافذة نفسها معتمة (OPAQUE): الريسيفر كان يمزج النافذة الشفافة مع الفيديو فيبدو كل شيء باهتًا
-            if (App.instance.prefs.panelOpacity >= 100) PixelFormat.OPAQUE else PixelFormat.TRANSLUCENT,
+            PixelFormat.OPAQUE,
         ).apply {
             gravity = Gravity.TOP or Gravity.RIGHT
             x = (32 * resources.displayMetrics.density).toInt()

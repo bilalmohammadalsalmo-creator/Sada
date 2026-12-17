@@ -144,10 +144,8 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("refresh_audio_key", DEF_REFRESH_AUDIO_KEY)
         set(v) = sp.edit().putInt("refresh_audio_key", v).apply()
 
-    /** شفافية اللوحة العائمة بالمئة (30 شفافة جدًا … 100 معتمة). */
-    var panelOpacity: Int
-        get() = sp.getInt("panel_opacity", 100).coerceIn(30, 100)
-        set(v) = sp.edit().putInt("panel_opacity", v.coerceIn(30, 100)).apply()
+    /** اللوحة العائمة معتمة دائمًا (100%). */
+    val panelOpacity: Int get() = 100
 
     /** ثواني الخمول التي تختفي بعدها اللوحة العائمة (0 = لا تختفي وحدها). */
     var panelIdleSec: Int

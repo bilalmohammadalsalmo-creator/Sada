@@ -21,7 +21,7 @@ object TvGuide {
     data class Match(val league: String, val home: String, val away: String, val startMs: Long, val channels: Set<String>, val endMs: Long = 0L)
 
     private const val URL_GUIDE = "https://live-feed.net/tv-guide"
-    private const val URL_BEIN = "https://www.beinsports.com/ar-mena/%D8%AC%D8%AF%D9%88%D9%84-%D8%A7%D9%84%D8%A8%D8%AB"
+    private const val URL_JSON = "https://raw.githubusercontent.com/bilalmohammadalsalmo-creator/Sada/main/epg/Bien.json"
     private const val REFRESH_MS = 30 * 60 * 1000L
     private const val BEFORE_MS = 15 * 60 * 1000L    // نعرض المباراة قبل بدايتها بربع ساعة
     private const val DURING_MS = 135 * 60 * 1000L   // وبعدها حتى ساعتين وربع
@@ -49,15 +49,20 @@ object TvGuide {
                         var list = emptyList<Match>()
                         var src = ""
                         try {
-                            list = parseBein(download(URL_BEIN, "ar"))
-                            src = "beIN"
+                            val remote = parseJson(download(URL_JSON, "en"))
+                            val bundled = bundled()
+                            list = if ((remote.maxOfOrNull { it.endMs } ?: 0L) >= (bundled.maxOfOrNull { it.endMs } ?: 0L)) remote else bundled
+                            src = if (list === remote) "ملف الجدول (الإنترنت)" else "ملف الجدول (المضمّن)"
                         } catch (e: Exception) {
-                            AppLog.d("bein guide failed: $e")
+                            AppLog.d("epg json failed: $e")
+                            try { list = bundled(); src = "ملف الجدول (المضمّن)" } catch (_: Exception) {}
                         }
-                        if (list.isEmpty()) {
-                            // صفحة beIN لا تحوي الجدول (تُبنى بجافاسكربت) أو تعذّر تحميلها: المصدر القديم احتياطيًا
-                            list = parse(download(URL_GUIDE, "en"))
-                            src = "live-feed"
+                        if (list.none { it.endMs > now }) {
+                            // ملف الجدول انتهت صلاحيته: المصدر القديم احتياطيًا
+                            try {
+                                val old = parse(download(URL_GUIDE, "en"))
+                                if (old.isNotEmpty()) { list = old; src = "live-feed" }
+                            } catch (e: Exception) { AppLog.d("live-feed failed: $e") }
                         }
                         if (list.isNotEmpty()) {
                             matches.value = list
@@ -138,109 +143,87 @@ object TvGuide {
         return out
     }
 
-    // ------------------------------------------------------------ جدول beIN (صفحة جدول البث الرسمية)
+    // ------------------------------------------------------------ جدول beIN من ملف Bien.json
 
-    private val timeTok = Regex("^\\d{1,2}:\\d{2}$")
-    private val chanTok = Regex("^beIN SPORTS (\\d+)$", RegexOption.IGNORE_CASE)
+    private fun bundled(): List<Match> =
+        app.sadasync.App.instance.assets.open("bein_epg.json").bufferedReader(Charsets.UTF_8).use { parseJson(it.readText()) }
 
-    private fun tokens(html: String): List<String> {
-        val body = html.substringAfter("<body", html)
-            .replace(Regex("<script.*?</script>|<style.*?</style>", RegexOption.DOT_MATCHES_ALL), "")
-        return Regex(">([^<>]+)<").findAll(body).map { unescape(it.groupValues[1]).replace("&nbsp;", " ").trim() }
-            .filter { it.isNotEmpty() }.toList()
+    private fun canon(s: String) = s.lowercase(Locale.US).replace("sports", "sport").replace(Regex("\\s+"), " ").trim()
+
+    private fun isoMs(s: String): Long {
+        val f = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+        f.timeZone = TimeZone.getTimeZone("UTC")
+        return f.parse(s.substring(0, 19))?.time ?: 0L
     }
 
-    private class Raw(val ch: String, val league: String, val title: String, val sh: Int, val sm: Int, val eh: Int, val em: Int, val live: Boolean)
-
-    private fun rawItems(tok: List<String>): List<Raw> {
-        val out = ArrayList<Raw>()
-        var ch: String? = null
-        var i = 0
-        while (i < tok.size) {
-            val t = tok[i]
-            val cm = chanTok.find(t)
-            if (cm != null) { ch = "bein sport " + cm.groupValues[1]; i++; continue }
-            if (ch != null && i >= 1 && i + 1 < tok.size && timeTok.matches(t) && timeTok.matches(tok[i + 1]) && !timeTok.matches(tok[i - 1])) {
-                val title = tok[i - 1]
-                val live = i >= 2 && tok[i - 2] == "مباشر"
-                val lg = if (live) tok.getOrNull(i - 3) ?: "" else tok.getOrNull(i - 2) ?: ""
-                val s = t.split(":"); val e = tok[i + 1].split(":")
-                out.add(Raw(ch, lg, title, s[0].toInt(), s[1].toInt(), e[0].toInt(), e[1].toInt(), live))
-                i += 2; continue
-            }
-            i++
-        }
-        return out
-    }
-
-    private fun build(raw: List<Raw>, tz: TimeZone, nowMs: Long): List<Match> {
+    /** يقبل الصيغة الكاملة لملف Bien.json (rows[].data...) والصيغة المختصرة المضمّنة. الأوقات من startDate/endDate (UTC). */
+    fun parseJson(text: String): List<Match> {
+        val t = text.trim()
+        val arr = if (t.startsWith("[")) org.json.JSONArray(t) else org.json.JSONObject(t).optJSONArray("rows") ?: return emptyList()
         val out = ArrayList<Match>()
-        val lastMin = HashMap<String, Int>()
-        val day = HashMap<String, Int>()
-        for (r in raw) {
-            val startMin = r.sh * 60 + r.sm
-            val prev = lastMin[r.ch]
-            var d = day[r.ch] ?: 0
-            if (prev != null && startMin < prev) d++
-            lastMin[r.ch] = startMin
-            day[r.ch] = d
-            val cal = Calendar.getInstance(tz, Locale.US)
-            cal.timeInMillis = nowMs
-            cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
-            cal.set(Calendar.HOUR_OF_DAY, r.sh); cal.set(Calendar.MINUTE, r.sm)
-            cal.add(Calendar.DAY_OF_MONTH, d)
-            // أول عنصر يسبق الآن بكثير: هو في الغد لا اليوم؛ ويبعد عنه بأكثر من 12 ساعة قبل الآن: أمس
-            if (prev == null) {
-                if (cal.timeInMillis - nowMs > 12 * 3_600_000L) { cal.add(Calendar.DAY_OF_MONTH, -1); day[r.ch] = -1 }
-            }
-            val start = cal.timeInMillis
-            var end = start + ((r.eh * 60 + r.em) - startMin).let { if (it <= 0) it + 1440 else it } * 60_000L
-            val teams = r.title.substringBefore(" - ").split(" vs ")
-            if (teams.size != 2) continue
-            out.add(Match(r.league, teams[0].trim(), teams[1].trim(), start, setOf(r.ch), end))
+        for (i in 0 until arr.length()) {
+            val r = arr.optJSONObject(i) ?: continue
+            val d = r.optJSONObject("data")
+            val title = r.optString("title").ifEmpty { d?.optJSONObject("Title")?.optString("English") ?: "" }
+            val chan = r.optString("channel").ifEmpty { d?.optString("ChannelName") ?: "" }
+            val cat = r.optString("category").ifEmpty { d?.optJSONObject("Category")?.optString("English") ?: "" }
+            val sd = r.optString("startDate"); val ed = r.optString("endDate")
+            if (title.isEmpty() || chan.isEmpty() || sd.length < 19 || ed.length < 19) continue
+            val s = try { isoMs(sd) } catch (_: Exception) { continue }
+            val e = try { isoMs(ed) } catch (_: Exception) { continue }
+            if (e <= s) continue
+            val name = title.substringBefore(" - ").trim()
+            val teams = name.split(" vs ", " @ ")
+            val (home, away) = if (teams.size == 2) teams[0].trim() to teams[1].trim() else name to ""
+            out.add(Match(cat, home, away, s, setOf(canon(chan)), e))
         }
         return out
     }
 
-    /**
-     * يحلّل صفحة جدول beIN الرسمية: لكل قناة beIN SPORTS N قائمة برامجها بأوقات البداية والنهاية.
-     * منطقة التوقيت غير معلومة، فنختارها بحيث يقع الوقت الحالي داخل البرامج الأولى (الجارية) لأغلب القنوات.
-     */
-    fun parseBein(html: String, nowMs: Long = System.currentTimeMillis()): List<Match> {
-        val raw = rawItems(tokens(html))
-        if (raw.isEmpty()) return emptyList()
-        // الصفحة تبدأ لكل قناة بالبرنامج الجاري الآن: نختار المنطقة الزمنية التي يقع فيها الآن داخل أغلب هذه البرامج الأولى
-        val firsts = raw.groupBy { it.ch }.values.map { it.first() }
-        val offsets = intArrayOf(3, 0, 2, 1, 4, 5, 6, -4, -5)
-        var chosen = TimeZone.getTimeZone("GMT+3")
-        var bestHits = -1
-        for (h in offsets) {
-            val tz = TimeZone.getTimeZone(if (h >= 0) "GMT+$h" else "GMT$h")
-            val hits = build(firsts, tz, nowMs).count { nowMs >= it.startMs && nowMs <= it.endMs }
-            if (hits > bestHits) { bestHits = hits; chosen = tz }
-        }
-        return build(raw, chosen, nowMs)
-    }
-
-    private fun norm(s: String) = s.lowercase(Locale.US).replace(Regex("\\s+"), " ").trim()
-
-    /** قناة الجدول المقابلة للصوتية: «Anis Sport 3» ← «Bein Sport 3». */
+    /** قناة الجدول المقابلة للصوتية: «Anis Sport 3» و«FoX FM 3» ← «bein sport 3»، «Anis Max 2» ← «bein sport max 2». */
     fun channelFor(audioName: String): String? {
-        val m = Regex("sport\\s*(\\d+)", RegexOption.IGNORE_CASE).find(audioName) ?: return null
-        return "bein sport ${m.groupValues[1]}"
+        val n = audioName.lowercase(Locale.US)
+        if (Regex("kass|live|shahid|shasha|thm8h|italy|\\bde\\b").containsMatchIn(n)) return null
+        val num = Regex("\\d+").find(n)?.value ?: return null
+        return when {
+            n.contains("max") -> "bein sport max $num"
+            n.contains("xtra") -> "bein sport xtra $num"
+            Regex("\\ben\\b").containsMatchIn(n) -> "bein sport en $num"
+            Regex("\\bfr\\b").containsMatchIn(n) -> "bein sport fr $num"
+            n.contains("sport") || Regex("\\bfm\\s*\\d").containsMatchIn(n) -> "bein sport $num"
+            else -> null
+        }
     }
 
-    /** نص المباراة الجارية (أو القادمة قريبًا) لهذه الصوتية، أو فارغ إن لم يوجد. */
+    private fun label(m: Match) = if (m.away.isEmpty()) m.home else m.home + " vs " + m.away
+
+    private fun fmt(ms: Long): String {
+        val cal = Calendar.getInstance(TimeZone.getDefault(), Locale.US).apply { timeInMillis = ms }
+        return String.format(Locale.US, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+    }
+
+    private fun current(audioName: String?, nowMs: Long): Match? {
+        if (audioName == null) return null
+        val ch = channelFor(audioName) ?: return null
+        val mine = matches.value.filter { m -> m.channels.any { c -> canon(c) == ch } }.sortedBy { it.startMs }
+        fun end(m: Match) = if (m.endMs > 0) m.endMs else m.startMs + DURING_MS
+        return mine.firstOrNull { nowMs >= it.startMs && nowMs <= end(it) }
+            ?: mine.firstOrNull { it.startMs > nowMs && it.startMs - nowMs <= BEFORE_MS }
+            ?: mine.firstOrNull { it.startMs > nowMs && it.startMs - nowMs <= UPCOMING_MS }
+    }
+
+    /** اسم المباراة الجارية (أو القادمة قريبًا) لهذه الصوتية، أو فارغ إن لم يوجد. */
+    fun titleFor(audioName: String?, nowMs: Long = System.currentTimeMillis()): String =
+        current(audioName, nowMs)?.let { label(it) } ?: ""
+
+    /** وقت البداية والنهاية «HH:mm - HH:mm» بتوقيت الجهاز، أو فارغ. */
+    fun timeFor(audioName: String?, nowMs: Long = System.currentTimeMillis()): String =
+        current(audioName, nowMs)?.let { if (it.endMs > 0) fmt(it.startMs) + " - " + fmt(it.endMs) else fmt(it.startMs) } ?: ""
+
+    /** نص واحد (الوقت ثم المباراة) للشريط والشارة. */
     fun textFor(audioName: String?, nowMs: Long = System.currentTimeMillis()): String {
-        if (audioName == null) return ""
-        val ch = channelFor(audioName)
-        if (ch == null) return ""
-        val mine = matches.value.filter { m -> m.channels.any { c -> norm(c) == ch } }
-        val live = mine.firstOrNull { m -> nowMs >= m.startMs - BEFORE_MS && nowMs <= (if (m.endMs > 0) m.endMs else m.startMs + DURING_MS) }
-        if (live != null) return live.home + " vs " + live.away
-        val next = mine.filter { m -> m.startMs > nowMs && m.startMs - nowMs <= UPCOMING_MS }.minByOrNull { m -> m.startMs }
-        if (next == null) return ""
-        val cal = Calendar.getInstance(TimeZone.getDefault(), Locale.US).apply { timeInMillis = next.startMs }
-        return String.format(Locale.US, "%02d:%02d  %s vs %s", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), next.home, next.away)
+        val m = current(audioName, nowMs) ?: return ""
+        val tm = if (m.endMs > 0) fmt(m.startMs) + "-" + fmt(m.endMs) else fmt(m.startMs)
+        return tm + "  " + label(m)
     }
 }
