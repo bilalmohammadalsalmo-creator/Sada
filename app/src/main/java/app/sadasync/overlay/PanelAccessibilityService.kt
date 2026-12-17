@@ -393,6 +393,7 @@ class PanelAccessibilityService : AccessibilityService() {
     private fun handlePanelKey(event: KeyEvent): Boolean {
         val p = panel ?: return false
         val code = event.keyCode
+        AppLog.d("panel key code=$code action=${event.action} rep=${event.repeatCount}")
         val handled = when (code) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
@@ -508,8 +509,9 @@ class PanelAccessibilityService : AccessibilityService() {
             (PanelView.WIDTH_DP * resources.displayMetrics.density).toInt(),
             (PanelView.HEIGHT_DP * resources.displayMetrics.density).toInt(),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            // نافذة قابلة للتركيز: أثناء فتح اللوحة تأخذ هي تركيز الإدخال، فلا تصل أزرار الاتجاهات إلى واجهة الريسيفر
+            // (كانت تبدّل القنوات التلفزيونية أثناء التنقل بين الصوتيات)
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             // بكامل الإعتام نجعل النافذة نفسها معتمة (OPAQUE): الريسيفر كان يمزج النافذة الشفافة مع الفيديو فيبدو كل شيء باهتًا
             PixelFormat.OPAQUE,
@@ -525,6 +527,10 @@ class PanelAccessibilityService : AccessibilityService() {
             return
         }
         panel = v
+        v.isFocusable = true
+        v.isFocusableInTouchMode = true
+        v.setOnKeyListener { _, _, _ -> true } // أي زر يصل للنافذة نبتلعه
+        v.post { try { v.requestFocus() } catch (_: Exception) {} }
         lastInteraction = SystemClock.uptimeMillis()
         handler.postDelayed(ticker, 250)
     }
