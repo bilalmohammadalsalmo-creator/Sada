@@ -109,6 +109,21 @@ private val TABS = listOf(
     NavItem("الدعم", SadaIcon.Support),
 )
 
+/**
+ * التصميم مبني لشاشة الريسيفر (نحو 960×540 dp). على الجوال (الجانب الأقصر أقل من 600 dp) نصغّر كل شيء بنسبة ثابتة
+ * فيتّسع المحتوى كما في التلفاز؛ والتابلت والتلفاز يبقيان بحجمهما.
+ */
+@Composable
+fun AdaptiveScale(content: @Composable () -> Unit) {
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val short = minOf(cfg.screenWidthDp, cfg.screenHeightDp)
+    val k = if (short < 600) 0.62f else 1f
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * k, d.fontScale),
+    ) { content() }
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun MainScreen() {
@@ -120,6 +135,38 @@ fun MainScreen() {
         runCatching { navReqs[0].requestFocus() }
     }
 
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+    if (maxWidth < 700.dp) {
+        // شاشة ضيقة (جوال عمودي): الصفحة بكامل العرض والتنقل بشريط سفلي
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp)) {
+                when (tab) {
+                    0 -> HomeTab()
+                    1 -> LibraryTab()
+                    2 -> SettingsTab()
+                    3 -> PermissionsTab()
+                    4 -> DiagnosticsTab()
+                    else -> SupportTab()
+                }
+            }
+            Row(Modifier.fillMaxWidth().background(Surf1).padding(horizontal = 6.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TABS.forEachIndexed { i, t ->
+                    FocusBox(
+                        onClick = { tab = i },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (i == tab) Accent.copy(alpha = 0.22f) else Color.Transparent,
+                        focusedColor = Surf3,
+                    ) {
+                        Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            SIcon(t.icon, tint = if (i == tab) Accent else TextMain, iconSize = 28.dp)
+                            Text(t.label, fontSize = 13.sp, maxLines = 1, color = if (i == tab) AccentHi else Muted)
+                        }
+                    }
+                }
+            }
+        }
+    } else
     Row(Modifier.fillMaxSize()) {
         // القائمة الجانبية: ضغطة واحدة لأعلى/أسفل = تبويب واحد بالضبط
         val lastNavNs = remember { longArrayOf(0L) }
@@ -205,6 +252,7 @@ fun MainScreen() {
                 else -> SupportTab()
             }
         }
+    }
     }
 }
 
