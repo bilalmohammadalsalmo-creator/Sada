@@ -233,8 +233,8 @@ class PanelView(ctx: Context) : View(ctx) {
         paint.strokeWidth = dp(1.5f)
         paint.color = TEAL
         c.drawRoundRect(rect, dp(16f), dp(16f), paint)
-        drawText(c, if (dd == 2) (ddGroup ?: "") else "اختر الصوتية", r - dp(12f), top + dp(18f), 17f, TEAL_HI, true, bold = true)
-        if (dd == 2) drawText(c, "◂ رجوع", l + dp(12f), top + dp(18f), 13f, GRAY, false)
+        drawText(c, if (dd == 2) (ddGroup ?: "") else "اختر الصوتية", r - dp(8f), top + dp(18f), 16f, TEAL_HI, true, bold = true)
+        if (dd == 2) drawText(c, "◂ رجوع", l + dp(8f), top + dp(18f), 12f, GRAY, false)
         val rh = dp(72f)
         val gp = dp(5f)
         val listTop = top + dp(32f)
@@ -265,14 +265,18 @@ class PanelView(ctx: Context) : View(ctx) {
                 c.drawRoundRect(rect, dp(12f), dp(12f), paint)
             }
             val isCur = e.src != null && e.src.id == curId
-            SourceLogos.draw(c, e.title, r - dp(14f) - dp(26f), y + rh / 2f, dp(52f))
-            val tx = r - dp(14f) - dp(52f) - dp(12f)
-            val m = if (e.src != null) TvGuide.textFor(e.src.name) else ""
-            val ty = if (m.isNotEmpty()) y + dp(32f) else y + dp(44f)
-            drawText(c, fit(e.title, tx - l - dp(70f), 22f), tx, ty, 22f, if (isCur) GREEN else Color.WHITE, true, bold = true)
-            if (m.isNotEmpty()) drawText(c, fit(m, tx - l - dp(70f), 15f), tx, y + dp(57f), 15f, GOLD, true)
+            val lg = dp(40f)
+            SourceLogos.draw(c, e.title, r - dp(10f) - lg / 2f, y + rh / 2f, lg)
+            val tx = r - dp(10f) - lg - dp(8f)
+            val tw = tx - l - dp(34f)
+            val m = if (e.src != null) TvGuide.titleFor(e.src.name) else ""
+            val tm = if (e.src != null) TvGuide.timeFor(e.src.name) else ""
+            val ty = if (m.isNotEmpty()) y + dp(26f) else y + dp(44f)
+            drawText(c, fit(e.title, tw, 18f), tx, ty, 18f, if (isCur) GREEN else Color.WHITE, true, bold = true)
+            if (m.isNotEmpty()) drawText(c, fit(m, tw, 13f), tx, y + dp(46f), 13f, GOLD, true)
+            if (tm.isNotEmpty()) drawText(c, tm, tx, y + dp(64f), 12f, GRAY, true)
             val sub = if (isCur) "✓" else e.sub
-            if (sub.isNotEmpty()) drawText(c, sub, l + dp(16f), y + dp(44f), 18f, if (isCur) GREEN else GOLD, false)
+            if (sub.isNotEmpty()) drawText(c, sub, l + dp(8f), y + dp(44f), 16f, if (isCur) GREEN else GOLD, false)
         }
         if (ddScroll > 0) drawText(c, "▲", (l + r) / 2f, listTop - dp(2f), 11f, GRAY, false)
         if (ddScroll + vis < ddEntries.size) drawText(c, "▼", (l + r) / 2f, bottom - dp(4f), 11f, GRAY, false)
@@ -340,7 +344,7 @@ class PanelView(ctx: Context) : View(ctx) {
     private val dateFmt = java.text.SimpleDateFormat("EEEE d MMMM", Locale("ar"))
 
     /** كامل الإعتام (100%): نحوّل كل لون شبه شفاف إلى لون معتم مكافئ، فبعض الريسيفرات تُفسد المزج الشفاف فوق الفيديو. */
-    private val solidMode get() = app.prefs.panelOpacity >= 100
+    private val solidMode get() = true
     private fun solid(color: Int): Int {
         val a = color ushr 24
         if (!solidMode || a == 255) return color
@@ -464,7 +468,7 @@ class PanelView(ctx: Context) : View(ctx) {
             }
         }
 
-        if (dd > 0) drawDropdown(c, menuLeft - dp(190f), menuRight, top, h)
+        if (dd > 0) drawDropdown(c, menuLeft, menuRight, top, h)
 
         // ----- التفاصيل (اليسار)
         val detLeft = pad
