@@ -210,7 +210,14 @@ object TvGuide {
     private fun bundled(): List<Match> =
         app.sadasync.App.instance.assets.open("bein_epg.json").bufferedReader(Charsets.UTF_8).use { parseJson(it.readText()) }
 
-    private fun canon(s: String) = s.lowercase(Locale.US).replace("sports", "sport").replace(Regex("\\s+"), " ").trim()
+    private val WS = Regex("\\s+")
+    private val SKIP_RE = Regex("kass|live|shahid|shasha|thm8h|italy|\\bde\\b")
+    private val EN_RE = Regex("\\ben\\b")
+    private val FR_RE = Regex("\\bfr\\b")
+    private val FM_RE = Regex("\\bfm\\s*\\d")
+    private val NUM_RE = Regex("\\d+")
+
+    private fun canon(s: String) = s.lowercase(Locale.US).replace("sports", "sport").replace(WS, " ").trim()
 
     private fun isoMs(s: String): Long {
         val f = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
@@ -247,14 +254,15 @@ object TvGuide {
     /** قناة الجدول المقابلة للصوتية: «Anis Sport 3» و«FoX FM 3» ← «bein sport 3»، «Anis Max 2» ← «bein sport max 2». */
     fun channelFor(audioName: String): String? {
         val n = audioName.lowercase(Locale.US)
-        if (Regex("kass|live|shahid|shasha|thm8h|italy|\\bde\\b").containsMatchIn(n)) return null
-        val num = Regex("\\d+").find(n)?.value ?: return null
+        if (SKIP_RE.containsMatchIn(n)) return null
+        // قنوات الماكس: بلا جدول مباريات
+        if (n.contains("max")) return null
+        val num = NUM_RE.find(n)?.value ?: return null
         return when {
-            n.contains("max") -> "bein sport max $num"
             n.contains("xtra") -> "bein sport xtra $num"
-            Regex("\\ben\\b").containsMatchIn(n) -> "bein sport en $num"
-            Regex("\\bfr\\b").containsMatchIn(n) -> "bein sport fr $num"
-            n.contains("sport") || Regex("\\bfm\\s*\\d").containsMatchIn(n) -> "bein sport $num"
+            EN_RE.containsMatchIn(n) -> "bein sport en $num"
+            FR_RE.containsMatchIn(n) -> "bein sport fr $num"
+            n.contains("sport") || FM_RE.containsMatchIn(n) -> "bein sport $num"
             else -> null
         }
     }
@@ -266,10 +274,27 @@ object TvGuide {
         return String.format(Locale.US, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
     }
 
+    // ذاكرة مؤقتة: كان الحساب يُعاد لكل صفّ في كل إعادة رسم على الخيط الرئيسي فيعلّق التطبيق
+    private var cacheList: List<Match>? = null
+    private var cacheMin = -1L
+    private val cache = HashMap<String, Match?>()
+
     private fun current(audioName: String?, nowMs: Long): Match? {
         if (audioName == null) return null
+        val list = matches.value
+        val min = nowMs / 60_000L
+        synchronized(cache) {
+            if (cacheList !== list || cacheMin != min) { cache.clear(); cacheList = list; cacheMin = min }
+            if (cache.containsKey(audioName)) return cache[audioName]
+            val r = computeCurrent(audioName, nowMs, list)
+            cache[audioName] = r
+            return r
+        }
+    }
+
+    private fun computeCurrent(audioName: String, nowMs: Long, all: List<Match>): Match? {
         val ch = channelFor(audioName) ?: return null
-        val mine = matches.value.filter { m -> m.channels.any { c -> canon(c) == ch } }.sortedBy { it.startMs }
+        val mine = all.filter { m -> m.channels.any { c -> canon(c) == ch } }.sortedBy { it.startMs }
         fun end(m: Match) = if (m.endMs > 0) m.endMs else m.startMs + DURING_MS
         return mine.firstOrNull { nowMs >= it.startMs && nowMs <= end(it) }
             ?: mine.firstOrNull { it.startMs > nowMs && it.startMs - nowMs <= BEFORE_MS }
