@@ -21,8 +21,9 @@ object TvGuide {
     data class Match(val league: String, val home: String, val away: String, val startMs: Long, val channels: Set<String>, val endMs: Long = 0L)
 
     private const val URL_GUIDE = "https://live-feed.net/tv-guide"
+    private const val API_BASE = "https://www.beinsports.com/api/opta/tv-event"
     private const val URL_JSON = "https://raw.githubusercontent.com/bilalmohammadalsalmo-creator/Sada/main/epg/Bien.json"
-    private const val REFRESH_MS = 30 * 60 * 1000L
+    private const val REFRESH_MS = 15 * 60 * 1000L
     private const val BEFORE_MS = 15 * 60 * 1000L    // نعرض المباراة قبل بدايتها بربع ساعة
     private const val DURING_MS = 135 * 60 * 1000L   // وبعدها حتى ساعتين وربع
     private const val UPCOMING_MS = 6 * 60 * 60 * 1000L
@@ -48,14 +49,25 @@ object TvGuide {
                     try {
                         var list = emptyList<Match>()
                         var src = ""
+                        // 1) واجهة beIN الرسمية مباشرة: النافذة تُحسب من الوقت الحالي (من قبل 6 ساعات إلى بعد 3 أيام)
                         try {
-                            val remote = parseJson(download(URL_JSON, "en"))
-                            val bundled = bundled()
-                            list = if ((remote.maxOfOrNull { it.endMs } ?: 0L) >= (bundled.maxOfOrNull { it.endMs } ?: 0L)) remote else bundled
-                            src = if (list === remote) "ملف الجدول (الإنترنت)" else "ملف الجدول (المضمّن)"
+                            val api = parseJson(download(beinApiUrl(now), "ar"))
+                            if (api.isNotEmpty()) { list = api; src = "beIN (مباشر)" }
+                            else AppLog.d("bein api: no matches")
                         } catch (e: Exception) {
-                            AppLog.d("epg json failed: $e")
-                            try { list = bundled(); src = "ملف الجدول (المضمّن)" } catch (_: Exception) {}
+                            AppLog.d("bein api failed: $e")
+                        }
+                        // 2) ملف Bien.json على GitHub أو المضمّن في التطبيق
+                        if (list.isEmpty()) {
+                            try {
+                                val remote = parseJson(download(URL_JSON, "en"))
+                                val bundled = bundled()
+                                list = if ((remote.maxOfOrNull { it.endMs } ?: 0L) >= (bundled.maxOfOrNull { it.endMs } ?: 0L)) remote else bundled
+                                src = if (list === remote) "ملف الجدول (الإنترنت)" else "ملف الجدول (المضمّن)"
+                            } catch (e: Exception) {
+                                AppLog.d("epg json failed: $e")
+                                try { list = bundled(); src = "ملف الجدول (المضمّن)" } catch (_: Exception) {}
+                            }
                         }
                         if (list.none { it.endMs > now }) {
                             // ملف الجدول انتهت صلاحيته: المصدر القديم احتياطيًا
@@ -79,6 +91,56 @@ object TvGuide {
                 delay(60_000)
             }
         }
+    }
+
+    private val BEIN_CHANNEL_IDS = listOf(
+        "7836FEA9-6B39-4A1A-8352-DC5FCB97A16C",
+        "FD1DD7DD-1E7B-4AA2-8682-BFA17338E653",
+        "8AEA2426-D451-4BA5-BF48-114A1F04B1A8",
+        "DB9361E8-B3EB-4D6F-9A82-75B5F09E2F92",
+        "964E6246-CA95-410B-82C4-EA75DD979435",
+        "E24D9C11-A8B4-4C7F-AD3E-B3364FB6D5A2",
+        "A892063B-A5D9-4199-95AC-6A214515FA6B",
+        "0F8D20A4-D46C-4B18-9242-8E7B3E978FF8",
+        "5C08D9D3-C713-4F1F-947E-87C761428B9B",
+        "7B558284-F996-4123-9584-1E5D01844270",
+        "84F7E0C1-D47A-4444-BBA8-C50BB8D2C5A8",
+        "67DD49E9-E3A2-4B3A-94B8-88C620A4DFB1",
+        "E3B37FA0-E582-45B2-BB8E-516E1A714EF6",
+        "27E67022-B943-4913-9AF3-AFD3DAC9854B",
+        "CDF1A4C8-26DD-4C33-A239-F729A3B09295",
+        "7A8040D9-7BAF-477E-B9F7-8BAB88F677E8",
+        "51D28C47-7B79-4007-81A3-BFDF9BC65A3B",
+        "9ABD32F9-C6D9-4DD5-B936-2C7E6546292E",
+        "1752F091-A114-4629-BED4-46E0BB488A24",
+        "CD634732-20D1-4137-94E7-939DE93D056D",
+        "522050CE-EBD3-43EA-B636-42B034FDC05C",
+        "8C1EC4FC-35E6-4866-A75D-37FCFAE18839",
+        "846C79D6-18F8-4A4D-ACFA-2C18DCCB6398",
+        "93000494-0DF8-4107-AF0E-1C99D3DBB2EC",
+        "9B969275-E59C-4DD1-8FCA-8B01EAE04909",
+        "2FB43094-3598-43C1-A3BA-44BFB40092E0",
+        "008F0EA9-FCD9-4E8C-849A-913979E7450A",
+        "7783DC02-4527-4094-9EE3-CDA8E093E4EB",
+        "5B15611A-5F9D-4EF0-89A6-677C9CA2BD5D",
+        "F7215920-CCF9-4DBB-8B9D-152E232FA549",
+        "DC04009D-7E18-4D1C-BA7F-7269B8F8D065"
+    )
+
+    private fun isoUtc(ms: Long): String {
+        val f = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+        f.timeZone = TimeZone.getTimeZone("UTC")
+        return f.format(java.util.Date(ms))
+    }
+
+    /** رابط واجهة beIN للأحداث: من قبل الآن بـ6 ساعات حتى بعد الآن بـ72 ساعة. */
+    private fun beinApiUrl(nowMs: Long): String {
+        val sb = StringBuilder("https://www.beinsports.com/api/opta/tv-event?searchKey=")
+        sb.append("&startBefore=").append(java.net.URLEncoder.encode(isoUtc(nowMs + 72 * 3_600_000L), "UTF-8"))
+        sb.append("&endAfter=").append(java.net.URLEncoder.encode(isoUtc(nowMs - 6 * 3_600_000L), "UTF-8"))
+        sb.append("&limit=3000")
+        BEIN_CHANNEL_IDS.forEach { sb.append("&channelIds=").append(it) }
+        return sb.toString()
     }
 
     private fun download(url: String, lang: String): String {
@@ -165,7 +227,9 @@ object TvGuide {
             val r = arr.optJSONObject(i) ?: continue
             val d = r.optJSONObject("data")
             val title = r.optString("title").ifEmpty { d?.optJSONObject("Title")?.optString("English") ?: "" }
-            val chan = r.optString("channel").ifEmpty { d?.optString("ChannelName") ?: "" }
+            val chObj = r.optJSONObject("channel")
+            val chan = (if (chObj != null) chObj.optJSONObject("data")?.optString("Name") ?: "" else r.optString("channel"))
+                .ifEmpty { d?.optString("ChannelName") ?: "" }
             val cat = r.optString("category").ifEmpty { d?.optJSONObject("Category")?.optString("English") ?: "" }
             val sd = r.optString("startDate"); val ed = r.optString("endDate")
             if (title.isEmpty() || chan.isEmpty() || sd.length < 19 || ed.length < 19) continue
