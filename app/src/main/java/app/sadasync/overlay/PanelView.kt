@@ -161,7 +161,14 @@ class PanelView(ctx: Context) : View(ctx) {
 
     // ------------------------------------------------------------ القائمة المنسدلة للصوتيات
 
-    private class DdEntry(val title: String, val sub: String, val src: AudioSource?, val group: String?)
+    private class DdEntry(val title: String, val sub: String, val src: AudioSource?, val group: String?) {
+        // تُحسب مرة واحدة عند بناء القائمة لا عند كل رسم (كانت سبب بطء الصوتيات التي عليها جدول مباريات)
+        val match: String = if (src != null) TvGuide.titleFor(src.name) else ""
+        val time: String = if (src != null) TvGuide.timeFor(src.name) else ""
+        var fitW = -1f
+        var fitTitle = title
+        var fitMatch = match
+    }
 
     private var dd = 0 // 0 مغلقة، 1 مجموعات، 2 صوتيات مجموعة
     private var ddSel = 0
@@ -269,11 +276,16 @@ class PanelView(ctx: Context) : View(ctx) {
             SourceLogos.draw(c, e.title, r - dp(10f) - lg / 2f, y + rh / 2f, lg)
             val tx = r - dp(10f) - lg - dp(8f)
             val tw = tx - l - dp(34f)
-            val m = if (e.src != null) TvGuide.titleFor(e.src.name) else ""
-            val tm = if (e.src != null) TvGuide.timeFor(e.src.name) else ""
+            val m = e.match
+            val tm = e.time
+            if (e.fitW != tw) {
+                e.fitW = tw
+                e.fitTitle = fit(e.title, tw, 18f)
+                e.fitMatch = if (m.isNotEmpty()) fit(m, tw, 13f) else ""
+            }
             val ty = if (m.isNotEmpty()) y + dp(26f) else y + dp(44f)
-            drawText(c, fit(e.title, tw, 18f), tx, ty, 18f, if (isCur) GREEN else Color.WHITE, true, bold = true)
-            if (m.isNotEmpty()) drawText(c, fit(m, tw, 13f), tx, y + dp(46f), 13f, GOLD, true)
+            drawText(c, e.fitTitle, tx, ty, 18f, if (isCur) GREEN else Color.WHITE, true, bold = true)
+            if (m.isNotEmpty()) drawText(c, e.fitMatch, tx, y + dp(46f), 13f, GOLD, true)
             if (tm.isNotEmpty()) drawText(c, tm, tx, y + dp(64f), 12f, GRAY, true)
             val sub = if (isCur) "✓" else e.sub
             if (sub.isNotEmpty()) drawText(c, sub, l + dp(8f), y + dp(44f), 16f, if (isCur) GREEN else GOLD, false)
@@ -330,9 +342,13 @@ class PanelView(ctx: Context) : View(ctx) {
     private fun fit(s: String, maxW: Float, sizeDp: Float): String {
         text.textSize = dp(sizeDp)
         if (text.measureText(s) <= maxW) return s
-        var t = s
-        while (t.length > 3 && text.measureText("$t…") > maxW) t = t.dropLast(1)
-        return "$t…"
+        var lo = 1
+        var hi = s.length
+        while (lo < hi) {
+            val mid = (lo + hi + 1) / 2
+            if (text.measureText(s.substring(0, mid) + "…") <= maxW) lo = mid else hi = mid - 1
+        }
+        return s.substring(0, lo) + "…"
     }
 
     // ------------------------------------------------------------ أدوات رسم مشتركة
