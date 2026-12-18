@@ -567,6 +567,12 @@ class AutoSyncEngine(
         if (!running || returning) return
         val v = prefs.videoDelayMs
         if (v < 500 || !prefs.directDelayOk) return
+        // متزامن ومؤكَّد قبل الخروج: لا نلمس شيئًا. إعادة إرسال التأخير كانت تضيف 3 ثوانٍ فوق تأخير الريسيفر المحفوظ
+        // ثم تعيد المزامنة من الصفر (وقت طويل)
+        if (brain.info.phase == SyncBrain.Phase.LOCKED) {
+            note("عدتَ للتلفاز: التزامن محفوظ، لم أغيّر شيئًا")
+            return
+        }
         returning = true
         scope.launch {
             try {
