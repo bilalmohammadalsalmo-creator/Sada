@@ -928,8 +928,8 @@ private fun DiagnosticsTab() {
             Text(eng.timing.ifEmpty { "لم تبدأ بعد" }, fontSize = 17.sp)
         }
         run {
-            val gStatus by app.sadasync.epg.TvGuide.status.collectAsState()
-            val gList by app.sadasync.epg.TvGuide.matches.collectAsState()
+            val gStatus by TvGuide.status.collectAsState()
+            val gList by TvGuide.matches.collectAsState()
             SadaCard(Modifier.fillMaxWidth()) {
                 Text("جدول المباريات (EPG)", style = MaterialTheme.typography.titleMedium)
                 Text(gStatus, fontSize = 17.sp)
