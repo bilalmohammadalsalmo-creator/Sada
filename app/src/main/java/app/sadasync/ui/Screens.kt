@@ -636,14 +636,14 @@ private fun AddUrlDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
 // ---------------------------------------------------------------- الإعدادات
 
 @Composable
-private fun TokenDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun TokenDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var t by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Surf1,
         titleContentColor = TextMain,
         textContentColor = TextMain,
-        title = { Text("رمز أنيس", fontWeight = FontWeight.Bold) },
+        title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 OutlinedTextField(
@@ -689,16 +689,17 @@ private fun SettingsTab() {
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PageHeader(SadaIcon.Settings, "الإعدادات")
 
-        SectionLabel("صوتيات أنيس")
+        SectionLabel("رموز الصوتيات")
         var showToken by remember { mutableStateOf(false) }
         var tokenSaved by remember { mutableStateOf(prefs.anisToken.isNotEmpty()) }
         Text(
-            if (tokenSaved) "الرمز محفوظ على هذا الجهاز" else "لم تُدخل الرمز بعد، لن تعمل صوتيات أنيس قبل إدخاله",
+            if (tokenSaved) "رمز أنيس محفوظ على هذا الجهاز" else "لم تُدخل رمز أنيس بعد، لن تعمل صوتيات أنيس قبل إدخاله",
             color = if (tokenSaved) Good else Gold, fontSize = 18.sp,
         )
         TvButton(if (tokenSaved) "تغيير رمز أنيس" else "إدخال رمز أنيس") { showToken = true }
         if (showToken) {
             TokenDialog(
+                title = "رمز أنيس",
                 initial = prefs.anisToken,
                 onDismiss = { showToken = false },
                 onSave = { t ->
@@ -706,6 +707,26 @@ private fun SettingsTab() {
                     app.sources.reloadAll()
                     tokenSaved = t.isNotEmpty()
                     showToken = false
+                },
+            )
+        }
+        var showFox by remember { mutableStateOf(false) }
+        var foxSaved by remember { mutableStateOf(prefs.foxToken.isNotEmpty()) }
+        Text(
+            if (foxSaved) "رمز فوكس محفوظ على هذا الجهاز" else "لم تُدخل رمز فوكس بعد، لن تعمل صوتيات فوكس قبل إدخاله",
+            color = if (foxSaved) Good else Gold, fontSize = 18.sp,
+        )
+        TvButton(if (foxSaved) "تغيير رمز فوكس" else "إدخال رمز فوكس") { showFox = true }
+        if (showFox) {
+            TokenDialog(
+                title = "رمز فوكس",
+                initial = prefs.foxToken,
+                onDismiss = { showFox = false },
+                onSave = { t ->
+                    prefs.foxToken = t
+                    app.sources.reloadAll()
+                    foxSaved = t.isNotEmpty()
+                    showFox = false
                 },
             )
         }

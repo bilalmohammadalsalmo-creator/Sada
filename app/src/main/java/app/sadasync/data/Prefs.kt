@@ -55,6 +55,10 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit().putBoolean("hold_voice_after_channel", v).apply()
 
     /** رمز اشتراك صوتيات أنيس: يُكتب مرة واحدة ويبقى على الجهاز فقط (لا يُدمج في التطبيق). */
+    var foxToken: String
+        get() = sp.getString("fox_token", "") ?: ""
+        set(v) = sp.edit().putString("fox_token", v.trim()).apply()
+
     var anisToken: String
         get() = sp.getString("anis_token", "") ?: ""
         set(v) = sp.edit().putString("anis_token", v.trim()).apply()
