@@ -143,6 +143,11 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("voice_mute_key", DEF_VOICE_MUTE_KEY)
         set(v) = sp.edit().putInt("voice_mute_key", v).apply()
 
+    /** زر المزامنة الذكية بلمسة واحدة: يقرأ المباراة من شريط الريسيفر ويختار الصوتية المناسبة (0 = معطّل، يحدده المستخدم). */
+    var smartSyncKey: Int
+        get() = sp.getInt("smart_sync_key", 0)
+        set(v) = sp.edit().putInt("smart_sync_key", v).apply()
+
     /** زر يحدّث الصوتية الشغّالة (0 = معطّل). الافتراضي: تشغيل/إيقاف. */
     var refreshAudioKey: Int
         get() = sp.getInt("refresh_audio_key", DEF_REFRESH_AUDIO_KEY)

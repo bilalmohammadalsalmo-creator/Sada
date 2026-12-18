@@ -1,5 +1,6 @@
 package app.sadasync.overlay
 
+import app.sadasync.sync.SmartSync
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -187,7 +188,8 @@ class PanelAccessibilityService : AccessibilityService() {
         if (pkg != RECEIVER_UI_PKG) return
         // اسم المباراة لا يلزم إلا أثناء التعليق أو المزامنة؛ بدونهما لا نقرأ شجرة واجهة الريسيفر أبدًا
         val app = App.instance
-        if (!app.player.ui.value.playing && !app.autoSync.running && panel == null) return
+        val smartOn = app.prefs.smartSyncKey != 0 && event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        if (!app.player.ui.value.playing && !app.autoSync.running && panel == null && !smartOn) return
         val now = SystemClock.uptimeMillis()
         // واجهة الريسيفر تتغير باستمرار (ساعة، شريط تقدم): قراءة الشجرة كل مرة تُثقل الجهاز كله. نقرأ فورًا عند تغيّر النافذة
         // (قناة جديدة، قائمة)، وكل 4 ثوانٍ على الأكثر عند تغيّر المحتوى فقط.
@@ -307,6 +309,12 @@ class PanelAccessibilityService : AccessibilityService() {
             return true
         }
 
+        // المزامنة الذكية بلمسة واحدة (الزر يحدده المستخدم، معطّل افتراضيًا)
+        if (app.prefs.smartSyncKey != 0 && code == app.prefs.smartSyncKey && code != app.prefs.triggerKey) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) smartSync()
+            return true
+        }
+
         if (app.player.ui.value.playing) {
             // الزر الذي اختاره المستخدم: التعليق الخارجي فقط
             if (app.prefs.voiceMuteKey != 0 && code == app.prefs.voiceMuteKey) {
@@ -375,6 +383,19 @@ class PanelAccessibilityService : AccessibilityService() {
             handler.postDelayed(resync, RESYNC_DELAY_MS)
         }
         return false
+    }
+
+    /** يقرأ عنوان المباراة من شريط الريسيفر الآن ويبدأ المزامنة الذكية. */
+    private fun smartSync() {
+        try { parseBanner() } catch (e: Exception) { AppLog.d("smart banner: $e") }
+        val fresh = SystemClock.uptimeMillis() - ProgramInfo.stampMs <= 15_000L
+        val title = ProgramInfo.current.value
+        if (!fresh || title.isBlank()) {
+            showHud("افتح شريط المعلومات (Info) ثم اضغط الزر", false)
+            return
+        }
+        showHud("قرأت: ${title.take(40)}", false)
+        SmartSync.start(title) { showHud(it, false) }
     }
 
     /** يفتح شاشة صدى فوق ما يعرضه الريسيفر. */

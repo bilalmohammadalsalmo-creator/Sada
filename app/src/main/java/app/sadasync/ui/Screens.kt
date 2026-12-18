@@ -682,6 +682,7 @@ private fun SettingsTab() {
     var openKey by remember { mutableIntStateOf(prefs.openAppKey) }
     var voiceKey by remember { mutableIntStateOf(prefs.voiceMuteKey) }
     var refreshKey by remember { mutableIntStateOf(prefs.refreshAudioKey) }
+    var smartKey by remember { mutableIntStateOf(prefs.smartSyncKey) }
     // 0 = لا شيء، 1 = زر فتح اللوحة، 2 = زر الإيقاف المؤقت، 3 = زر الاستئناف، 4 = زر كتم التعليق، 5 = زر تحديث الصوتية، 6 = زر فتح التطبيق
     var learning by remember { mutableIntStateOf(0) }
     var keyMsg by remember { mutableStateOf("") }
@@ -826,6 +827,11 @@ private fun SettingsTab() {
             keyLabel(refreshKey),
             "يعيد تحميل الصوتية الشغّالة. الافتراضي: تشغيل/إيقاف (أثناء التعليق فقط)",
         ) { keyMsg = ""; learning = 5 }
+        ValueRow(
+            "زر المزامنة الذكية (بلمسة)",
+            keyLabel(smartKey),
+            "اضغطه على أي قناة: يقرأ المباراة من شريط المعلومات (Info) ويشغّل صوتيتها (فوكس ثم أنيس) ويبدأ المزامنة. معطّل حتى تختار زرًا",
+        ) { keyMsg = ""; learning = 7 }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvButton("استرجاع الأزرار الافتراضية", icon = SadaIcon.Refresh) {
                 prefs.resetKeys()
@@ -862,11 +868,18 @@ private fun SettingsTab() {
                             if (what != 6 && openKey == code) { prefs.openAppKey = 0; openKey = 0 }
                             if (what != 4 && voiceKey == code) { prefs.voiceMuteKey = 0; voiceKey = 0 }
                             if (what != 5 && refreshKey == code) { prefs.refreshAudioKey = 0; refreshKey = 0 }
+                            if (what != 7 && smartKey == code) { prefs.smartSyncKey = 0; smartKey = 0 }
+                            if (what == 7) {
+                                if (openKey == code) { prefs.openAppKey = 0; openKey = 0 }
+                                if (voiceKey == code) { prefs.voiceMuteKey = 0; voiceKey = 0 }
+                                if (refreshKey == code) { prefs.refreshAudioKey = 0; refreshKey = 0 }
+                            }
                             when (what) {
                                 1 -> { prefs.triggerKey = code; trigger = code }
                                 4 -> { prefs.voiceMuteKey = code; voiceKey = code }
                                 5 -> { prefs.refreshAudioKey = code; refreshKey = code }
                                 6 -> { prefs.openAppKey = code; openKey = code }
+                                7 -> { prefs.smartSyncKey = code; smartKey = code }
                             }
                             keyMsg = "تم: ${keyName(code)}"
                         }
