@@ -337,4 +337,66 @@ object TvGuide {
         val tm = if (m.endMs > 0) fmt(m.startMs) + "-" + fmt(m.endMs) else fmt(m.startMs)
         return tm + "  " + label(m)
     }
+
+    // ------------------------------------------------------------ مطابقة المباراة بعنوان شريط الريسيفر
+
+    private val TEAM_SPLIT = Regex("\\s+(?:–|—|-|vs\\.?|v|x)\\s+", RegexOption.IGNORE_CASE)
+    private val BEIN_NUM = Regex("bein sport \\d+")
+    private val STOP = setOf("fc", "cf", "sc", "ac", "as", "afc", "club", "the", "and", "city", "united", "real", "de", "del", "la", "el", "sv", "fk", "bk")
+
+    private fun teamsOf(title: String): Pair<String, String>? {
+        var t = title
+        val mi = t.indexOf("match:", ignoreCase = true)
+        if (mi >= 0) t = t.substring(mi + 6)
+        val parts = t.trim().split(TEAM_SPLIT).map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size < 2) return null
+        val a = parts[parts.size - 2].substringAfterLast(':').trim()
+        val b = parts[parts.size - 1].substringBefore(':').trim()
+        return if (a.isEmpty() || b.isEmpty()) null else a to b
+    }
+
+    private fun tokens(s: String): Set<String> {
+        val n = java.text.Normalizer.normalize(s.lowercase(Locale.US), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .replace("munchen", "munich").replace("muenchen", "munich")
+        return n.split(Regex("[^a-z]+")).filter { it.length >= 3 && it !in STOP }.toSet()
+    }
+
+    private fun sim(a: Set<String>, b: Set<String>): Double {
+        if (a.isEmpty() || b.isEmpty()) return 0.0
+        val hit = a.count { x -> b.any { y -> x == y || (x.length >= 4 && y.length >= 4 && (x.startsWith(y) || y.startsWith(x))) } }
+        return hit.toDouble() / minOf(a.size, b.size)
+    }
+
+    /**
+     * يبحث في جدول beIN عن المباراة المكتوبة في شريط الريسيفر (أي قناة، حتى لو كانت غير beIN).
+     * يعيد المباراة الجارية الآن (أو التي توشك) بأفضل تطابق للفريقين، أو null.
+     */
+    fun findByTitle(title: String, nowMs: Long = System.currentTimeMillis()): Match? {
+        val (ta, tb) = teamsOf(title) ?: return null
+        val a = tokens(ta); val b = tokens(tb)
+        var best: Match? = null
+        var bestScore = 0.0
+        for (m in matches.value) {
+            if (m.channels.none { BEIN_NUM.matches(canon(it)) }) continue
+            val end = if (m.endMs > 0) m.endMs else m.startMs + DURING_MS
+            if (nowMs < m.startMs - 20 * 60_000L || nowMs > end + 10 * 60_000L) continue
+            val h = tokens(m.home); val w = tokens(m.away)
+            val s1 = minOf(sim(a, h), sim(b, w))
+            val s2 = minOf(sim(a, w), sim(b, h))
+            val sc = maxOf(s1, s2)
+            if (sc > bestScore) { bestScore = sc; best = m }
+        }
+        return if (bestScore >= 0.5) best else null
+    }
+
+    /** رقم قناة beIN للمباراة («bein sport 3»). */
+    fun beinChannelOf(m: Match): String? = m.channels.map { canon(it) }.firstOrNull { BEIN_NUM.matches(it) }
+
+    /** كل صوتية مقابلة لقناة معيّنة، مرتبة: فوكس أولًا ثم أنيس ثم الباقي. */
+    fun audiosFor(channel: String, all: List<app.sadasync.data.AudioSource>): List<app.sadasync.data.AudioSource> {
+        val mine = all.filter { channelFor(it.name) == channel }
+        fun rank(n: String): Int { val l = n.lowercase(Locale.US); return if (l.contains("fox")) 0 else if (l.contains("anis") || n.contains("أنيس")) 1 else 2 }
+        return mine.sortedBy { rank(it.name) }
+    }
 }

@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 object ProgramInfo {
     val current = MutableStateFlow("")
     val channel = MutableStateFlow("")
+    /** متى قرأنا العنوان الحالي من شريط الريسيفر (uptime بالميلي ثانية). */
+    @Volatile var stampMs = 0L
 
     /** المباراة لهذه الصوتية: من جدول المباريات إن وُجدت، وإلا ما قرأناه من شريط الريسيفر. */
     fun textFor(audioName: String?): String =
@@ -41,9 +43,10 @@ object ProgramInfo {
             if (first == null) first = title
             if (nowMin in minOf(a, b)..maxOf(a, b)) {
                 current.value = title
+                stampMs = android.os.SystemClock.uptimeMillis()
                 return
             }
         }
-        first?.let { current.value = it }
+        first?.let { current.value = it; stampMs = android.os.SystemClock.uptimeMillis() }
     }
 }
