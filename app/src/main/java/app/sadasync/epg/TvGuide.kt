@@ -77,6 +77,7 @@ object TvGuide {
                             } catch (e: Exception) { AppLog.d("live-feed failed: $e") }
                         }
                         if (list.isNotEmpty()) {
+                            buildIndex(list)
                             matches.value = list
                             lastOkMs = now
                             status.value = "حُدِّث الجدول من $src: ${list.size} مباراة"
@@ -219,11 +220,9 @@ object TvGuide {
 
     private fun canon(s: String) = s.lowercase(Locale.US).replace("sports", "sport").replace(WS, " ").trim()
 
-    private fun isoMs(s: String): Long {
-        val f = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
-        f.timeZone = TimeZone.getTimeZone("UTC")
-        return f.parse(s.substring(0, 19))?.time ?: 0L
-    }
+    private val isoFmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+
+    private fun isoMs(s: String): Long = synchronized(isoFmt) { isoFmt.parse(s.substring(0, 19))?.time ?: 0L }
 
     /** يقبل الصيغة الكاملة لملف Bien.json (rows[].data...) والصيغة المختصرة المضمّنة. الأوقات من startDate/endDate (UTC). */
     fun parseJson(text: String): List<Match> {
@@ -292,9 +291,22 @@ object TvGuide {
         }
     }
 
+    // فهرس جاهز: قناة ← مبارياتها مرتبة. يُبنى مرة واحدة لكل تحميل (على خيط الشبكة) بدل الفلترة بالـregex لكل صف
+    private var indexFor: List<Match>? = null
+    private var indexMap: Map<String, List<Match>> = emptyMap()
+
+    private fun buildIndex(all: List<Match>): Map<String, List<Match>> {
+        val m = HashMap<String, ArrayList<Match>>()
+        for (x in all) for (c in x.channels) m.getOrPut(canon(c)) { ArrayList() }.add(x)
+        m.values.forEach { it.sortBy { x -> x.startMs } }
+        synchronized(this) { indexFor = all; indexMap = m }
+        return m
+    }
+
     private fun computeCurrent(audioName: String, nowMs: Long, all: List<Match>): Match? {
         val ch = channelFor(audioName) ?: return null
-        val mine = all.filter { m -> m.channels.any { c -> canon(c) == ch } }.sortedBy { it.startMs }
+        val idx = synchronized(this) { if (indexFor === all) indexMap else null } ?: buildIndex(all)
+        val mine = idx[ch] ?: return null
         fun end(m: Match) = if (m.endMs > 0) m.endMs else m.startMs + DURING_MS
         return mine.firstOrNull { nowMs >= it.startMs && nowMs <= end(it) }
             ?: mine.firstOrNull { it.startMs > nowMs && it.startMs - nowMs <= BEFORE_MS }
