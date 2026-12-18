@@ -49,12 +49,14 @@ object TvGuide {
                     try {
                         var list = emptyList<Match>()
                         var src = ""
+                        var why = ""
                         // 1) واجهة beIN الرسمية مباشرة: النافذة تُحسب من الوقت الحالي (من قبل 6 ساعات إلى بعد 3 أيام)
                         try {
-                            val api = parseJson(download(beinApiUrl(now), "ar"))
+                            val api = parseJson(download(beinApiUrl(now), "ar", browser = true))
                             if (api.isNotEmpty()) { list = api; src = "beIN (مباشر)" }
-                            else AppLog.d("bein api: no matches")
+                            else { why = "الرابط المباشر رجّع 0 مباراة"; AppLog.d("bein api: no matches") }
                         } catch (e: Exception) {
+                            why = "الرابط المباشر فشل: ${e.message}"
                             AppLog.d("bein api failed: $e")
                         }
                         // 2) ملف Bien.json على GitHub أو المضمّن في التطبيق
@@ -80,7 +82,7 @@ object TvGuide {
                             buildIndex(list)
                             matches.value = list
                             lastOkMs = now
-                            status.value = "حُدِّث الجدول من $src: ${list.size} مباراة"
+                            status.value = "حُدِّث الجدول من $src: ${list.size} مباراة" + (if (why.isNotEmpty()) "\n($why)" else "")
                         } else {
                             status.value = "الجدول فارغ (ربما تغيّر شكل الصفحة)"
                         }
@@ -144,13 +146,21 @@ object TvGuide {
         return sb.toString()
     }
 
-    private fun download(url: String, lang: String): String {
+    private fun download(url: String, lang: String, browser: Boolean = false): String {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 15_000
             c.readTimeout = 20_000
             c.instanceFollowRedirects = true
-            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) SadaApp")
+            if (browser) {
+                // الموقع قد يرفض الطلبات التي لا تشبه المتصفح: نرسل ترويسات متصفح عادية
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
+                c.setRequestProperty("Accept", "application/json, text/plain, */*")
+                c.setRequestProperty("Referer", "https://www.beinsports.com/ar-mena/")
+                c.setRequestProperty("Origin", "https://www.beinsports.com")
+            } else {
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) SadaApp")
+            }
             c.setRequestProperty("Accept-Language", lang)
             if (c.responseCode >= 400) throw java.io.IOException("HTTP ${c.responseCode}")
             return c.inputStream.bufferedReader(Charsets.UTF_8).use { r -> r.readText() }

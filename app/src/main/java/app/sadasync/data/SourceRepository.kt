@@ -56,9 +56,10 @@ class SourceRepository(private val ctx: Context, private val prefs: Prefs) {
     /** الصوتيات المدمجة بالتطبيق (assets/bundled_sources.json). */
     private fun bundled(): List<AudioSource> = try {
         val token = prefs.anisToken
+        val foxToken = prefs.foxToken
         parse(ctx.assets.open("bundled_sources.json").bufferedReader().use { it.readText() })
             // المعرّف يبقى من الرابط الأصلي (القالب) حتى لا يتغيّر عند تغيير الرمز
-            .map { it.copy(bundled = true, url = it.url.replace("{ANIS_TOKEN}", token)) }
+            .map { it.copy(bundled = true, url = it.url.replace("{ANIS_TOKEN}", token).replace("{FOX_TOKEN}", foxToken)) }
     } catch (e: Exception) {
         emptyList()
     }
