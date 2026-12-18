@@ -927,6 +927,15 @@ private fun DiagnosticsTab() {
             Text("توقيت آخر مزامنة (صوّر هذا المربع)", style = MaterialTheme.typography.titleMedium)
             Text(eng.timing.ifEmpty { "لم تبدأ بعد" }, fontSize = 17.sp)
         }
+        run {
+            val gStatus by app.sadasync.epg.TvGuide.status.collectAsState()
+            val gList by app.sadasync.epg.TvGuide.matches.collectAsState()
+            SadaCard(Modifier.fillMaxWidth()) {
+                Text("جدول المباريات (EPG)", style = MaterialTheme.typography.titleMedium)
+                Text(gStatus, fontSize = 17.sp)
+                Text("عدد المباريات المحمّلة: ${gList.size}", fontSize = 17.sp)
+            }
+        }
         DirectDelayCard()
 
         SadaCard(Modifier.fillMaxWidth()) {
