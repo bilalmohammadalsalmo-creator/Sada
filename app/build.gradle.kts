@@ -18,9 +18,9 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
 
         // غيّر هذين السطرين إلى عنوان خادمك واسم بوت الدعم عندك
-        buildConfigField("String", "API_BASE", "\"https://example.com/api\"")
+        buildConfigField("String", "API_BASE", "\"https://sada-license.bilalalsalmo91.workers.dev/api\"")
         // المفتاح العام لتوقيع التراخيص (تنسخه من صفحة /admin في خادمك). فارغ = الاشتراك غير مفعّل في هذه النسخة.
-        buildConfigField("String", "LICENSE_PUBKEY", "\"\"")
+        buildConfigField("String", "LICENSE_PUBKEY", "\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjGHJw0VkuKXQbAjTOurJtKZOdF1Gxz9MysEXcFZwE+L1IvBfAowaF1cQZ5AHBFOqyI333bv17E+dZ0RkIdT3pA==\"")
         // false = وضع تجريبي: يسجّل الاشتراك ويعرضه في الدعم ولا يمنع أحدًا. true = لا يعمل التطبيق بلا اشتراك فعّال.
         buildConfigField("boolean", "LICENSE_ENFORCE", "false")
         buildConfigField("String", "SUPPORT_BOT", "\"@your_support_bot\"")
