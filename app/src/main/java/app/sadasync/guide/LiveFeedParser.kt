@@ -15,7 +15,8 @@ object LiveFeedParser {
 
     private val INITIAL = Regex("""<script type="application/json" id="initial">(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
     private val SPORT = Regex("""data-sport-section="([^"]*)"""")
-    private val ARTICLE = Regex("""<article class="sch-match"""")
+    // الموقع يضيف أحيانًا فئة ثانية (sch-match sch-match-warm)، وبدونها كانت تضيع نحو ثلث المباريات
+    private val ARTICLE = Regex("""<article class="sch-match[ "]""")
     private val LEAGUE_AR = Regex("""data-league-title-ar="([^"]*)"""")
     private val LEAGUE_EN = Regex("""data-league-title="([^"]*)"""")
     private val FULL = Regex("""data-full-channels="([^"]*)"""")
@@ -55,8 +56,8 @@ object LiveFeedParser {
             if (teams.size < 2) continue
             val logos = LOGO.findAll(a).take(2).map { logoUrl(it.groupValues[1]) }.toList()
             val sportKey = sports.lastOrNull { it.first < s }?.second ?: "other"
-            val start = startMs(d.groupValues[1].toInt(), d.groupValues[2].toInt(), d.groupValues[3].toInt(), t.groupValues[1].toInt(), t.groupValues[2].toInt(),
-                NEXT.find(a)?.groupValues?.get(1) == "1")
+            // data-server-date هو تاريخ المباراة الفعلي بتوقيت الرياض؛ علامة next-day للعرض فقط ولا تُضاف عليه (كانت تدفع مباريات 20 إلى 21)
+            val start = startMs(d.groupValues[1].toInt(), d.groupValues[2].toInt(), d.groupValues[3].toInt(), t.groupValues[1].toInt(), t.groupValues[2].toInt(), false)
             out.add(
                 GuideMatch(
                     sport = SPORT_AR[sportKey] ?: sportKey,
