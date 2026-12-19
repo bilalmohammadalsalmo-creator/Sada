@@ -1,6 +1,7 @@
 package app.sadasync
 
 import android.app.Application
+import app.sadasync.data.LicenseManager
 import app.sadasync.data.Prefs
 import app.sadasync.data.SourceRepository
 import app.sadasync.study.AppStudy
@@ -25,6 +26,7 @@ class App : Application() {
         super.onCreate()
         instance = this
         prefs = Prefs(this)
+        LicenseManager.init(this, prefs)
         sources = SourceRepository(this, prefs)
         player = PlayerController(this, prefs, sources)
         autoSync = AutoSyncEngine(this, player, prefs)

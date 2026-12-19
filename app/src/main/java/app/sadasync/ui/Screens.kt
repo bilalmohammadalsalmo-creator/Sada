@@ -1194,7 +1194,7 @@ private fun SupportTab() {
 
         SadaCard(Modifier.fillMaxWidth()) {
             Text("الإصدار ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
-            Text("معرّف الجهاز: ${app.prefs.deviceId.take(8)}", color = Muted)
+            SubscriptionInfo()
             Spacer(Modifier.height(12.dp))
             val u = update
             if (u == null) {

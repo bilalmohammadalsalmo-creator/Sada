@@ -6,7 +6,7 @@
 
 | الميزة | في المشروع |
 |---|---|
-| رمز دعوة من 6 أرقام لجهاز واحد | `ActivationScreen` + `InviteRepository` + `server/server.js` |
+| اشتراك لكل جهاز بسيريال (تجربة + مدد) يفعّله المشرف من لوحة إدارة | `LicenseManager` + `LicenseCore` + `SubscriptionScreen` + `server/worker/` (انظر `server/worker/README-AR.md`) |
 | مكتبة صوتيات: رسمية، رابط، فلاشة، قوائم M3U/CFG | `SourceRepository` + `PlaylistParser` + تبويب المكتبة |
 | ضغط الزر الأحمر مرتين فتظهر اللوحة فوق القناة | `PanelAccessibilityService` + `PanelView` |
 | أزرار الريموت القابلة للتعديل (فتح التطبيق، كتم التعليق، تحديث الصوتية) | `Prefs` + الإعدادات + `PanelAccessibilityService` |
@@ -49,7 +49,7 @@
 3. شغّل على جهاز أندرويد تي في أو محاكيه (Android 8+، والمزامنة التلقائية 10+).
 4. مكتبة Media3 مثبّتة على `1.4.1` عمدًا. لو رفعت الإصدار فقد تتغير توقيعات `AudioProcessor` (مثل `onFlush`).
 
-نسخة التطوير (debug) تقبل أي رمز من 6 أرقام ما دام `API_BASE` لم يُغيَّر. نسخة release لا تقبل شيئًا قبل ضبط الخادم.
+ما دام `API_BASE` على example.com أو `LICENSE_PUBKEY` فارغًا، يعمل التطبيق بلا قيود اشتراك. بعد ضبطهما يسجّل الاشتراك، ولا يمنع أحدًا حتى تضبط `LICENSE_ENFORCE` على true.
 
 ## التحديث عبر الإنترنت (بدون خادم)
 
@@ -61,6 +61,9 @@
 الرابط الذي يقرأه التطبيق `UPDATE_URL` ورابط بوت الدعم `SUPPORT_TELEGRAM` في `app/build.gradle.kts`.
 
 ## الخادم
+
+الاشتراكات: خادم Cloudflare Worker في `server/worker/` (التفاصيل في `server/worker/README-AR.md`). الخادم القديم `server/server.js` (رموز الدعوة) لم يعد مستعملًا للتفعيل.
+
 
 ```bash
 cd server
