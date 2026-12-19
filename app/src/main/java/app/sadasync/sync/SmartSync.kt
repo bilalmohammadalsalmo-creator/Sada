@@ -51,6 +51,28 @@ object SmartSync {
         return has(ka) && has(kb)
     }
 
+    /** عائلة الصوتية = أول كلمة من اسمها بحروف صغيرة («FoX FM 3» ← fox)، وفارغة للقرآن والصوتية الفارغة. */
+    fun familyOf(name: String): String {
+        val n = name.trim()
+        if (n.startsWith("قرآن") || n.startsWith("مثال") || n.startsWith("صوتية")) return ""
+        return n.split(Regex("[\\s\\-_]+")).firstOrNull().orEmpty().lowercase(Locale.ROOT)
+    }
+
+    /** العائلات الموجودة بالمكتبة (للاختيار بالإعدادات): الرمز واسم العرض. */
+    fun families(all: List<AudioSource>): List<Pair<String, String>> {
+        val seen = LinkedHashMap<String, String>()
+        for (s in all) {
+            val f = familyOf(s.name)
+            if (f.isNotEmpty() && f !in seen) seen[f] = s.name.trim().split(Regex("[\\s\\-_]+")).first()
+        }
+        return seen.toList()
+    }
+
+    /** يصفّي ويرتّب المرشّحين حسب خانات المستخدم؛ ما ليست عائلته بالخانات لا يُستعمل. */
+    private fun ordered(list: List<AudioSource>, order: List<String>): List<AudioSource> =
+        list.filter { familyOf(it.name) in order.filter { o -> o.isNotEmpty() } }
+            .sortedBy { order.indexOf(familyOf(it.name)) }
+
     /** [say] يعرض رسالة قصيرة للمستخدم. */
     fun start(title: String, say: (String) -> Unit) {
         job?.cancel()
@@ -64,7 +86,8 @@ object SmartSync {
             val ka = keysFor(teams.first)
             val kb = keysFor(teams.second)
             val byName = all.filter { s -> byChannel.none { it.id == s.id } && nameMatches(s.name, ka, kb) }
-            val list = byChannel + byName
+            val order = app.prefs.smartOrder
+            val list = ordered(byChannel, order) + ordered(byName, order)
             AppLog.d("smart sync: '$title' -> ${m?.home} vs ${m?.away}, channel=${m?.let { TvGuide.beinChannelOf(it) }}, candidates=${list.map { it.name }}")
             if (list.isEmpty()) {
                 say(if (m == null) "لم أجد «${teams.first} - ${teams.second}» بجدول beIN ولا بأسماء الصوتيات"
@@ -76,7 +99,7 @@ object SmartSync {
                 app.player.play(src)
                 var ok = false
                 var t = 0
-                while (t < 24) {
+                while (t < 20) {
                     delay(500); t++
                     val st = app.player.ui.value
                     if (st.source?.id == src.id && st.status == "يعمل") { ok = true; break }

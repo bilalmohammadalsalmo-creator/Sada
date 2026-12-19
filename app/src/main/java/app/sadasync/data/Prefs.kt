@@ -148,6 +148,18 @@ class Prefs(ctx: Context) {
         get() = sp.getInt("smart_sync_key", 0)
         set(v) = sp.edit().putInt("smart_sync_key", v).apply()
 
+    /**
+     * ترتيب عائلات الصوتيات للمزامنة الذكية (5 خانات، كلمة أول اسم الصوتية بحروف صغيرة، فارغة = غير مستعملة).
+     * الافتراضي: فوكس ثم أنيس، وثلاث خانات فارغة لصوتيات إضافية.
+     */
+    var smartOrder: List<String>
+        get() {
+            val l = (sp.getString("smart_order", "fox,anis,,,") ?: "fox,anis,,,").split(",").toMutableList()
+            while (l.size < 5) l.add("")
+            return l.take(5)
+        }
+        set(v) = sp.edit().putString("smart_order", v.take(5).joinToString(",")).apply()
+
     /** زر يحدّث الصوتية الشغّالة (0 = معطّل). الافتراضي: تشغيل/إيقاف. */
     var refreshAudioKey: Int
         get() = sp.getInt("refresh_audio_key", DEF_REFRESH_AUDIO_KEY)

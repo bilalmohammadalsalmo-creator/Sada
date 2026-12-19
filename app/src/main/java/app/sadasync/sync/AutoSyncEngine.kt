@@ -567,10 +567,19 @@ class AutoSyncEngine(
         if (!running || returning) return
         val v = prefs.videoDelayMs
         if (v < 500 || !prefs.directDelayOk) return
-        // متزامن ومؤكَّد قبل الخروج: لا نلمس شيئًا. إعادة إرسال التأخير كانت تضيف 3 ثوانٍ فوق تأخير الريسيفر المحفوظ
-        // ثم تعيد المزامنة من الصفر (وقت طويل)
+        // متزامن ومؤكَّد قبل الخروج: الريسيفر ينسى تأخير الصورة عند الخروج (يظهر البث مباشرة عند العودة)، فنعيده بصمت
+        // دون إعادة القياس ودون كتم صوتك ودون مسّ حالة «متزامن»؛ الصوت كان مطابقًا ولم يتغيّر
         if (brain.info.phase == SyncBrain.Phase.LOCKED) {
-            note("عدتَ للتلفاز: التزامن محفوظ، لم أغيّر شيئًا")
+            returning = true
+            scope.launch {
+                try {
+                    note("عدتَ للتلفاز: أعدتُ تأخير الصورة ${v / 1000.0} ث والتزامن محفوظ")
+                    val r = control.setVideoDelay(v)
+                    videoTrusted = r.ok
+                } finally {
+                    returning = false
+                }
+            }
             return
         }
         returning = true

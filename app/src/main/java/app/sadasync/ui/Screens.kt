@@ -831,6 +831,26 @@ private fun SettingsTab() {
             keyLabel(smartKey),
             "اضغطه على أي قناة: يقرأ المباراة من شريط المعلومات (Info) ويشغّل صوتيتها (فوكس ثم أنيس) ويبدأ المزامنة. معطّل حتى تختار زرًا",
         ) { keyMsg = ""; learning = 7 }
+        SectionLabel("ترتيب الصوتيات للمزامنة بلمسة")
+        run {
+            val all by app.sources.all.collectAsState()
+            var order by remember { mutableStateOf(prefs.smartOrder) }
+            val fams = remember(all) { app.sadasync.sync.SmartSync.families(all) }
+            Text(
+                "المزامنة الذكية تجرّب الصوتيات بهذا الترتيب. اضغط أي خانة لتغيير الصوتية. الخانات الفارغة لصوتيات إضافية تضيفها لاحقًا",
+                color = Muted, fontSize = 17.sp,
+            )
+            order.forEachIndexed { i, tok ->
+                val label = if (tok.isEmpty()) "فارغة" else (fams.firstOrNull { it.first == tok }?.second ?: tok)
+                ValueRow("الخانة ${i + 1}", label, "اضغط للتبديل بين الصوتيات الموجودة") {
+                    val opts = listOf("") + fams.map { it.first }
+                    val next = opts[(opts.indexOf(tok) + 1).mod(opts.size)]
+                    val n = order.toMutableList().also { it[i] = next }
+                    prefs.smartOrder = n
+                    order = n
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvButton("استرجاع الأزرار الافتراضية", icon = SadaIcon.Refresh) {
                 prefs.resetKeys()

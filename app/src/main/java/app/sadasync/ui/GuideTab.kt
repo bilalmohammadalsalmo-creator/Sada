@@ -107,7 +107,8 @@ private fun TeamChip(name: String, nameEn: String, logoUrl: String, modifier: Mo
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val bmp = logo
         if (bmp != null) {
-            Image(bmp.asImageBitmap(), null, Modifier.size(42.dp))
+            val img = remember(bmp) { bmp.asImageBitmap() }
+            Image(img, null, Modifier.size(42.dp))
         } else {
             Box(
                 Modifier.size(42.dp).background(c.copy(alpha = 0.2f), CircleShape).border(1.dp, c.copy(alpha = 0.7f), CircleShape),
@@ -283,8 +284,21 @@ internal fun GuideTab() {
                 if (live.message.isNotEmpty()) Text(live.message, color = Muted, fontSize = 17.sp)
             }
         } else {
+            // نعرض 30 مباراة أولًا ثم «عرض المزيد»: تركيب عشرات الصفوف بشعاراتها دفعة واحدة كان يُثقل الدليل
+            var limit by rememberSaveable(day) { mutableStateOf(30) }
+            val total = rows.count { it is GuideRow.Item }
+            val visible = remember(rows, limit) {
+                val out = ArrayList<GuideRow>()
+                var n = 0
+                for (r in rows) {
+                    if (r is GuideRow.Item) { if (n >= limit) break; n++ }
+                    out.add(r)
+                }
+                while (out.isNotEmpty() && out.last() is GuideRow.Header) out.removeAt(out.size - 1)
+                out
+            }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(listScroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                rows.forEach { r ->
+                visible.forEach { r ->
                     when (r) {
                         is GuideRow.Header -> Column(Modifier.padding(top = 8.dp, start = 6.dp)) {
                             Text(r.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = AccentHi)
@@ -292,6 +306,9 @@ internal fun GuideTab() {
                         }
                         is GuideRow.Item -> MatchRow(r.m, now, rowFocus.getOrPut(r.key) { androidx.compose.ui.focus.FocusRequester() }) { openKey = r.key }
                     }
+                }
+                if (total > limit) {
+                    TvButton("عرض المزيد (${total - limit})") { limit += 30 }
                 }
             }
             val stamp = if (live.matches.isNotEmpty()) live.fetchedMs else 0L
