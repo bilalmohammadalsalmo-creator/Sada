@@ -103,6 +103,7 @@ private data class NavItem(val label: String, val icon: SadaIcon)
 private val TABS = listOf(
     NavItem("الرئيسية", SadaIcon.Home),
     NavItem("المكتبة", SadaIcon.Library),
+    NavItem("الدليل", SadaIcon.Guide),
     NavItem("الإعدادات", SadaIcon.Settings),
     NavItem("الأذونات", SadaIcon.Shield),
     NavItem("التشخيص", SadaIcon.Pulse),
@@ -143,9 +144,10 @@ fun MainScreen() {
                 when (tab) {
                     0 -> HomeTab()
                     1 -> LibraryTab()
-                    2 -> SettingsTab()
-                    3 -> PermissionsTab()
-                    4 -> DiagnosticsTab()
+                    2 -> GuideTab()
+                    3 -> SettingsTab()
+                    4 -> PermissionsTab()
+                    5 -> DiagnosticsTab()
                     else -> SupportTab()
                 }
             }
@@ -190,7 +192,7 @@ fun MainScreen() {
                 }
                 .background(Surf1.copy(alpha = 0.85f))
                 .padding(horizontal = 18.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 Modifier.padding(start = 8.dp, bottom = 20.dp),
@@ -226,7 +228,7 @@ fun MainScreen() {
                         }
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
@@ -246,9 +248,10 @@ fun MainScreen() {
             when (tab) {
                 0 -> HomeTab()
                 1 -> LibraryTab()
-                2 -> SettingsTab()
-                3 -> PermissionsTab()
-                4 -> DiagnosticsTab()
+                2 -> GuideTab()
+                3 -> SettingsTab()
+                4 -> PermissionsTab()
+                5 -> DiagnosticsTab()
                 else -> SupportTab()
             }
         }
@@ -970,6 +973,7 @@ private fun DiagnosticsTab() {
                 Text("عدد المباريات المحمّلة: ${gList.size}", fontSize = 17.sp)
             }
         }
+        GuideCaptureCard()
         DirectDelayCard()
 
         SadaCard(Modifier.fillMaxWidth()) {

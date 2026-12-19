@@ -267,7 +267,7 @@ fun PageHeader(icon: SadaIcon, title: String, subtitle: String? = null) {
 
 // ------------------------------------------------------------ الأيقونات (مرسومة بالكود، بلا مكتبات)
 
-enum class SadaIcon { Home, Library, Settings, Pulse, Support, Play, Stop, Plus, Minus, Folder, Refresh, Trash, Check, Cross, Wave, Download, Sync, Shield }
+enum class SadaIcon { Home, Library, Settings, Pulse, Support, Play, Stop, Plus, Minus, Folder, Refresh, Trash, Check, Cross, Wave, Download, Sync, Shield, Guide }
 
 @Composable
 fun SIcon(icon: SadaIcon, modifier: Modifier = Modifier, tint: Color = TextMain, iconSize: Dp = 32.dp) {
@@ -348,6 +348,15 @@ fun SIcon(icon: SadaIcon, modifier: Modifier = Modifier, tint: Color = TextMain,
             SadaIcon.Shield -> {
                 drawPath(poly(0.5f to 0.1f, 0.84f to 0.22f, 0.84f to 0.52f, 0.5f to 0.9f, 0.16f to 0.52f, 0.16f to 0.22f, close = true), tint, style = st)
                 drawPath(poly(0.36f to 0.5f, 0.47f to 0.61f, 0.66f to 0.38f), tint, style = st)
+            }
+            SadaIcon.Guide -> {
+                drawPath(poly(0.14f to 0.24f, 0.86f to 0.24f, 0.86f to 0.86f, 0.14f to 0.86f, close = true), tint, style = st)
+                line(o(0.14f, 0.44f), o(0.86f, 0.44f))
+                line(o(0.32f, 0.12f), o(0.32f, 0.3f))
+                line(o(0.68f, 0.12f), o(0.68f, 0.3f))
+                drawCircle(tint, w * 0.05f, o(0.34f, 0.64f))
+                drawCircle(tint, w * 0.05f, o(0.5f, 0.64f))
+                drawCircle(tint, w * 0.05f, o(0.66f, 0.64f))
             }
             SadaIcon.Download -> {
                 line(o(0.5f, 0.15f), o(0.5f, 0.66f))
