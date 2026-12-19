@@ -80,6 +80,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import app.sadasync.App
 import app.sadasync.overlay.SourceLogo
 import app.sadasync.BuildConfig
+import app.sadasync.sync.SmartSync
 import app.sadasync.data.SupportReporter
 import app.sadasync.epg.TvGuide
 import app.sadasync.data.SourceGroups
@@ -835,7 +836,7 @@ private fun SettingsTab() {
         run {
             val all by app.sources.all.collectAsState()
             var order by remember { mutableStateOf(prefs.smartOrder) }
-            val fams = remember(all) { app.sadasync.sync.SmartSync.families(all) }
+            val fams = remember(all) { SmartSync.families(all) }
             Text(
                 "المزامنة الذكية تجرّب الصوتيات بهذا الترتيب. اضغط أي خانة لتغيير الصوتية. الخانات الفارغة لصوتيات إضافية تضيفها لاحقًا",
                 color = Muted, fontSize = 17.sp,
