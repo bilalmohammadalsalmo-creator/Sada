@@ -19,6 +19,10 @@ android {
 
         // غيّر هذين السطرين إلى عنوان خادمك واسم بوت الدعم عندك
         buildConfigField("String", "API_BASE", "\"https://example.com/api\"")
+        // المفتاح العام لتوقيع التراخيص (تنسخه من صفحة /admin في خادمك). فارغ = الاشتراك غير مفعّل في هذه النسخة.
+        buildConfigField("String", "LICENSE_PUBKEY", "\"\"")
+        // false = وضع تجريبي: يسجّل الاشتراك ويعرضه في الدعم ولا يمنع أحدًا. true = لا يعمل التطبيق بلا اشتراك فعّال.
+        buildConfigField("boolean", "LICENSE_ENFORCE", "false")
         buildConfigField("String", "SUPPORT_BOT", "\"@your_support_bot\"")
 
         // رابط ملف التحديث (update.json في المستودع). غيّر اسم المستخدم/المستودع إن لزم.

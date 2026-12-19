@@ -18,9 +18,26 @@ class Prefs(ctx: Context) {
 
     private val sp = ctx.getSharedPreferences("sada", Context.MODE_PRIVATE)
 
-    var activated: Boolean
-        get() = sp.getBoolean("activated", false)
-        set(v) = sp.edit().putBoolean("activated", v).apply()
+    /** الاشتراك فعّال؟ (يُحسب من الترخيص الموقّع؛ انظر LicenseManager). */
+    val activated: Boolean get() = LicenseManager.isActive()
+
+    var licensePayload: String
+        get() = sp.getString("lic_payload", "") ?: ""
+        set(v) = sp.edit().putString("lic_payload", v).apply()
+
+    var licenseSig: String
+        get() = sp.getString("lic_sig", "") ?: ""
+        set(v) = sp.edit().putString("lic_sig", v).apply()
+
+    /** فرق ساعة الخادم عن ساعة الجهاز عند آخر اتصال ناجح. */
+    var licenseOffsetMs: Long
+        get() = sp.getLong("lic_offset", 0L)
+        set(v) = sp.edit().putLong("lic_offset", v).apply()
+
+    /** أحدث وقت موثوق رآه التطبيق (حماية من إرجاع ساعة الجهاز). */
+    var licenseSeenMs: Long
+        get() = sp.getLong("lic_seen", 0L)
+        set(v) = sp.edit().putLong("lic_seen", v).apply()
 
     val deviceId: String
         get() = sp.getString("device_id", null)
