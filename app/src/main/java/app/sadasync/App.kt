@@ -32,6 +32,7 @@ class App : Application() {
         subs = app.sadasync.subs.SubsEngine(this)
         app.sadasync.control.ReceiverDelayReport.register(this)
         app.sadasync.data.AutoUpdater.start(this)
+        app.sadasync.guide.GuideRepository.start()
         app.sadasync.epg.TvGuide.start(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO))
     }
 
