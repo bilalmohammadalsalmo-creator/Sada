@@ -69,10 +69,10 @@ val Muted = Color(0xFF93A4C0)
 val TextMain = Color(0xFFEAF0FA)
 
 private val SadaTypography = Typography(
-    headlineLarge = TextStyle(fontSize = 44.sp, fontWeight = FontWeight.Bold),
-    headlineMedium = TextStyle(fontSize = 36.sp, fontWeight = FontWeight.Bold),
-    titleLarge = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold),
-    titleMedium = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
+    headlineLarge = TextStyle(color = TextMain, fontSize = 44.sp, fontWeight = FontWeight.Bold),
+    headlineMedium = TextStyle(color = TextMain, fontSize = 36.sp, fontWeight = FontWeight.Bold),
+    titleLarge = TextStyle(color = TextMain, fontSize = 28.sp, fontWeight = FontWeight.Bold),
+    titleMedium = TextStyle(color = TextMain, fontSize = 22.sp, fontWeight = FontWeight.SemiBold),
     bodyLarge = TextStyle(fontSize = 20.sp),
     bodyMedium = TextStyle(fontSize = 18.sp),
     bodySmall = TextStyle(fontSize = 15.sp),
