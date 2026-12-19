@@ -1,6 +1,16 @@
 package app.sadasync.ui
 
 import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -71,7 +82,13 @@ private fun dayLabel(id: String, today: String): String {
     return (if (id == today) "اليوم  " else "") + DAYS_AR[c.get(Calendar.DAY_OF_WEEK) - 1] + " " + p[2].toInt()
 }
 
-private fun hm(ms: Long): String = SimpleDateFormat("HH:mm", Locale.US).format(Date(ms))
+/** وقت بنظام 12 ساعة مع ص/م. */
+private fun hm(ms: Long): String {
+    val c = Calendar.getInstance().apply { timeInMillis = ms }
+    val h = c.get(Calendar.HOUR_OF_DAY)
+    val h12 = if (h % 12 == 0) 12 else h % 12
+    return String.format(Locale.US, "%d:%02d %s", h12, c.get(Calendar.MINUTE), if (h < 12) "ص" else "م")
+}
 
 private fun initials(name: String): String {
     val w = name.trim().split(" ").filter { it.isNotEmpty() }
@@ -112,68 +129,88 @@ private fun ChannelLine(ch: GuideChannel) {
 }
 
 @Composable
-private fun MatchRow(m: GuideMatch, now: Long, open: Boolean, onClick: () -> Unit) {
+private fun MatchRow(m: GuideMatch, now: Long, focus: androidx.compose.ui.focus.FocusRequester, onClick: () -> Unit) {
     val live = now in m.startMs..(if (m.endMs > 0) m.endMs else m.startMs + 135 * 60_000L)
+    val minutes = ((now - m.startMs) / 60_000L).coerceAtLeast(0)
     val commentators = m.channels.map { it.commentator }.filter { it.isNotEmpty() }.distinct()
     val first = m.channels.firstOrNull { it.name.isNotEmpty() }?.name ?: commentators.firstOrNull().orEmpty()
-    Column(Modifier.fillMaxWidth()) {
-        FocusBox(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Box(
-                    Modifier.background((if (live) Good else Accent).copy(alpha = 0.16f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                ) { Text(hm(m.startMs), color = if (live) Good else AccentHi, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
-                TeamChip(m.home, m.homeEn, m.homeLogo, Modifier.weight(1f))
-                TeamChip(m.away, m.awayEn, m.awayLogo, Modifier.weight(1f))
-                if (live) Pill("مباشر", Good)
-                Text(first, Modifier.weight(0.7f), fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (m.channels.size > 1) {
-                    Box(Modifier.background(Surf3, CircleShape).padding(horizontal = 12.dp, vertical = 5.dp)) {
-                        Text("${m.channels.size}", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
+    FocusBox(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        shape = RoundedCornerShape(18.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(
+                Modifier.background((if (live) Good else Accent).copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) { Text(hm(m.startMs), color = if (live) Good else AccentHi, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+            TeamChip(m.home, m.homeEn, m.homeLogo, Modifier.weight(1f))
+            TeamChip(m.away, m.awayEn, m.awayLogo, Modifier.weight(1f))
+            if (live) Pill("مباشر · ${minutes} د", Good)
+            Text(first, Modifier.weight(0.7f), fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (m.channels.size > 1) {
+                Box(Modifier.background(Surf3, CircleShape).padding(horizontal = 12.dp, vertical = 5.dp)) {
+                    Text("${m.channels.size}", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        if (open) {
-            Column(
-                Modifier.fillMaxWidth().padding(top = 8.dp)
-                    .background(Surf1, RoundedCornerShape(16.dp))
-                    .border(1.dp, Line, RoundedCornerShape(16.dp))
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text("${m.home} × ${m.away}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                if (m.league.isNotEmpty()) Text(m.league, color = Muted, fontSize = 17.sp)
-                val shown = m.channels.take(60)
-                val half = (shown.size + 1) / 2
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        shown.take(half).forEach { ChannelLine(it) }
-                    }
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(Line))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        shown.drop(half).forEach { ChannelLine(it) }
-                    }
+    }
+}
+
+/** صفحة القنوات الناقلة لمباراة، بكامل صفحة الدليل: أسهم أعلى/أسفل للتمرير، رجوع يعيد لقائمة الدليل. */
+@Composable
+private fun MatchDetail(m: GuideMatch, now: Long, onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+    val live = now in m.startMs..(if (m.endMs > 0) m.endMs else m.startMs + 135 * 60_000L)
+    Column(
+        Modifier.fillMaxSize()
+            .background(Surf1, RoundedCornerShape(20.dp))
+            .border(1.dp, Line, RoundedCornerShape(20.dp))
+            .padding(22.dp)
+            .focusRequester(fr)
+            .focusable()
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.DirectionDown -> { scope.launch { scroll.scrollTo((scroll.value + 260).coerceAtMost(scroll.maxValue)) }; true }
+                    Key.DirectionUp -> { scope.launch { scroll.scrollTo((scroll.value - 260).coerceAtLeast(0)) }; true }
+                    Key.Back, Key.Escape -> { onClose(); true }
+                    else -> false
                 }
-                if (m.channels.size > 60) Text("+${m.channels.size - 60} قناة أخرى", color = Muted, fontSize = 16.sp)
-                if (m.channels.isNotEmpty()) {
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    TvButton("عرض القنوات على شاشة الريسيفر", icon = SadaIcon.Play) {
-                        val svc = PanelAccessibilityService.instance
-                        if (svc == null) {
-                            android.widget.Toast.makeText(ctx, "فعّل خدمة إمكانية الوصول أولًا", android.widget.Toast.LENGTH_LONG).show()
-                        } else {
-                            svc.showChannels(m)
-                            (ctx as? android.app.Activity)?.moveTaskToBack(true)
-                        }
-                    }
-                }
+            },
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("${m.home} × ${m.away}", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(
+            listOf(m.league, hm(m.startMs)).filter { it.isNotEmpty() }.joinToString("  ·  ") +
+                (if (live) "  ·  مباشر منذ ${((now - m.startMs) / 60_000L).coerceAtLeast(0)} د" else ""),
+            color = Muted, fontSize = 18.sp,
+        )
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        val shown = m.channels.take(80)
+        val half = (shown.size + 1) / 2
+        Row(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                shown.take(half).forEach { ChannelLine(it) }
+            }
+            Box(Modifier.width(1.dp).fillMaxHeight().background(Line))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                shown.drop(half).forEach { ChannelLine(it) }
             }
         }
+        if (m.channels.size > 80) Text("+${m.channels.size - 80} قناة أخرى", color = Muted, fontSize = 16.sp)
+        Text("↑ ↓ للتمرير  ·  رجوع للعودة إلى الدليل", color = Muted, fontSize = 16.sp)
     }
 }
 
@@ -184,6 +221,9 @@ internal fun GuideTab() {
     val tick by TvGuide.tick.collectAsState()
     var picked by rememberSaveable { mutableStateOf("") }
     var openKey by rememberSaveable { mutableStateOf("") }
+    var lastKey by rememberSaveable { mutableStateOf("") }
+    val listScroll = rememberScrollState()
+    val rowFocus = remember { HashMap<String, androidx.compose.ui.focus.FocusRequester>() }
     LaunchedEffect(Unit) { GuideRepository.ensureFresh() }
 
     val list = remember(live, bein) { if (live.matches.isNotEmpty()) live.matches else GuideBuilder.build(bein) }
@@ -201,6 +241,19 @@ internal fun GuideTab() {
                 g.forEachIndexed { i, m -> out.add(GuideRow.Item(m, "$day|${f.league}|$i|${m.homeEn}")) }
             }
         out
+    }
+
+    val detail = if (openKey.isEmpty()) null else rows.firstNotNullOfOrNull { r -> (r as? GuideRow.Item)?.takeIf { it.key == openKey }?.m }
+    // بعد الخروج من صفحة القنوات يعود التركيز لنفس المباراة ويبقى مكان التمرير
+    LaunchedEffect(openKey) {
+        if (openKey.isEmpty() && lastKey.isNotEmpty()) {
+            withFrameNanos { }
+            runCatching { rowFocus[lastKey]?.requestFocus() }
+        }
+    }
+    if (detail != null) {
+        MatchDetail(detail, now) { lastKey = openKey; openKey = "" }
+        return
     }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -230,20 +283,20 @@ internal fun GuideTab() {
                 if (live.message.isNotEmpty()) Text(live.message, color = Muted, fontSize = 17.sp)
             }
         } else {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(listScroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 rows.forEach { r ->
                     when (r) {
                         is GuideRow.Header -> Column(Modifier.padding(top = 8.dp, start = 6.dp)) {
                             Text(r.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = AccentHi)
                             if (r.sub.isNotEmpty()) Text(r.sub, fontSize = 15.sp, color = Muted)
                         }
-                        is GuideRow.Item -> MatchRow(r.m, now, openKey == r.key) { openKey = if (openKey == r.key) "" else r.key }
+                        is GuideRow.Item -> MatchRow(r.m, now, rowFocus.getOrPut(r.key) { androidx.compose.ui.focus.FocusRequester() }) { openKey = r.key }
                     }
                 }
             }
             val stamp = if (live.matches.isNotEmpty()) live.fetchedMs else 0L
             Text(
-                if (stamp > 0) "آخر تحديث " + SimpleDateFormat("d/M HH:mm", Locale.US).format(Date(stamp)) +
+                if (stamp > 0) "آخر تحديث " + SimpleDateFormat("d/M", Locale.US).format(Date(stamp)) + " " + hm(stamp) +
                     (if (live.message.isNotEmpty()) " · ${live.message}" else "")
                 else "المصدر: جدول beIN" + (if (live.message.isNotEmpty()) " · ${live.message}" else ""),
                 color = Muted, fontSize = 15.sp,

@@ -344,16 +344,25 @@ object TvGuide {
     private val BEIN_NUM = Regex("bein sport \\d+")
     private val STOP = setOf("fc", "cf", "sc", "ac", "as", "afc", "club", "the", "and", "city", "united", "real", "de", "del", "la", "el", "sv", "fk", "bk")
 
+    /** فريقا العنوان («FC Bayern – Werder» أو «Leeds-Fulham» أو «Match: A vs B»)، أو null. */
+    fun teamsOfTitle(title: String): Pair<String, String>? = teamsOf(title)
+
     private fun teamsOf(title: String): Pair<String, String>? {
         var t = title
         val mi = t.indexOf("match:", ignoreCase = true)
         if (mi >= 0) t = t.substring(mi + 6)
-        val parts = t.trim().split(TEAM_SPLIT).map { it.trim() }.filter { it.isNotEmpty() }
+        t = t.trim()
+        var parts = t.split(TEAM_SPLIT).map { it.trim() }.filter { it.isNotEmpty() }
+        // الريسيفر يكتب أحيانًا بلا مسافات: «Leeds-Fulham»
+        if (parts.size < 2) parts = t.split(Regex("\\s*[–—-]\\s*")).map { it.trim() }.filter { it.isNotEmpty() }
         if (parts.size < 2) return null
         val a = parts[parts.size - 2].substringAfterLast(':').trim()
         val b = parts[parts.size - 1].substringBefore(':').trim()
         return if (a.isEmpty() || b.isEmpty()) null else a to b
     }
+
+    fun tokensOf(s: String): Set<String> = tokens(s)
+    fun simOf(a: Set<String>, b: Set<String>): Double = sim(a, b)
 
     private fun tokens(s: String): Set<String> {
         val n = java.text.Normalizer.normalize(s.lowercase(Locale.US), java.text.Normalizer.Form.NFD)

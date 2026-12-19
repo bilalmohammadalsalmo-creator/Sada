@@ -122,14 +122,10 @@ fun FocusBox(
 ) {
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (focused) 1.04f else 1f, tween(140), label = "focusScale")
-    val bg by animateColorAsState(if (focused) focusedColor else color, tween(140), label = "focusBg")
+    // بلا حركة تكبير أو تدرّج لون: كانت تُبطئ الريسيفر. التركيز يظهر فورًا بالإطار واللون
+    val bg = if (focused) focusedColor else color
     Box(
         modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
             .alpha(if (enabled) 1f else 0.45f)
             .background(bg, shape)
             .border(if (focused) 3.dp else 1.dp, if (focused) AccentHi else Line, shape)
