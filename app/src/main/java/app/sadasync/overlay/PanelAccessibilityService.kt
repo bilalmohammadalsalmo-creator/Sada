@@ -256,6 +256,7 @@ class PanelAccessibilityService : AccessibilityService() {
         badge?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         badge = null
         removeHud()
+        hideChannels()
         hidePanel()
         super.onDestroy()
     }
@@ -267,6 +268,19 @@ class PanelAccessibilityService : AccessibilityService() {
 
         // نافذة «اختر زرًا» مفتوحة في التطبيق: كل الأزرار تصلها كما هي
         if (learningKeys) return false
+
+        // قائمة القنوات الناقلة مفتوحة: الأسهم تمرّر وأي زر آخر يغلقها
+        channelsView?.let { v ->
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (code) {
+                    KeyEvent.KEYCODE_DPAD_DOWN -> v.scrollBy(1)
+                    KeyEvent.KEYCODE_DPAD_UP -> v.scrollBy(-1)
+                    KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE -> return false
+                    else -> hideChannels()
+                }
+            }
+            return true
+        }
 
         // أزرار يرسلها التطبيق نفسه إلى قائمة الريسيفر: لا نلتقطها
         if (app.autoSync.control.isInjectedKey(code)) return false
@@ -396,6 +410,37 @@ class PanelAccessibilityService : AccessibilityService() {
         }
         showHud("قرأت: ${title.take(40)}", false)
         SmartSync.start(title) { showHud(it, false) }
+    }
+
+    private var channelsView: ChannelsOverlayView? = null
+    private val hideChannelsRun = Runnable { hideChannels() }
+
+    /** يعرض القنوات الناقلة لمباراة فوق صورة الريسيفر (نافذة مستقلة عن اللوحة العائمة). يُغلق بأي زر أو بعد دقيقة. */
+    fun showChannels(m: app.sadasync.guide.GuideMatch) {
+        handler.post {
+            hideChannels()
+            hidePanel()
+            val v = ChannelsOverlayView(this, m)
+            val lp = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT,
+            )
+            try {
+                wm.addView(v, lp)
+                channelsView = v
+                handler.postDelayed(hideChannelsRun, 60_000L)
+            } catch (e: Exception) {
+                AppLog.d("channels addView failed: $e")
+            }
+        }
+    }
+
+    private fun hideChannels() {
+        handler.removeCallbacks(hideChannelsRun)
+        channelsView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        channelsView = null
     }
 
     /** يفتح شاشة صدى فوق ما يعرضه الريسيفر. */

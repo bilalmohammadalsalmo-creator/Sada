@@ -6,13 +6,17 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +43,7 @@ import app.sadasync.guide.GuideChannel
 import app.sadasync.guide.GuideMatch
 import app.sadasync.guide.GuideRepository
 import app.sadasync.guide.LogoStore
+import app.sadasync.overlay.PanelAccessibilityService
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -143,8 +148,30 @@ private fun MatchRow(m: GuideMatch, now: Long, open: Boolean, onClick: () -> Uni
             ) {
                 Text("${m.home} × ${m.away}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 if (m.league.isNotEmpty()) Text(m.league, color = Muted, fontSize = 17.sp)
-                m.channels.take(40).forEach { ChannelLine(it) }
-                if (m.channels.size > 40) Text("+${m.channels.size - 40} قناة أخرى", color = Muted, fontSize = 16.sp)
+                val shown = m.channels.take(60)
+                val half = (shown.size + 1) / 2
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        shown.take(half).forEach { ChannelLine(it) }
+                    }
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(Line))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        shown.drop(half).forEach { ChannelLine(it) }
+                    }
+                }
+                if (m.channels.size > 60) Text("+${m.channels.size - 60} قناة أخرى", color = Muted, fontSize = 16.sp)
+                if (m.channels.isNotEmpty()) {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    TvButton("عرض القنوات على شاشة الريسيفر", icon = SadaIcon.Play) {
+                        val svc = PanelAccessibilityService.instance
+                        if (svc == null) {
+                            android.widget.Toast.makeText(ctx, "فعّل خدمة إمكانية الوصول أولًا", android.widget.Toast.LENGTH_LONG).show()
+                        } else {
+                            svc.showChannels(m)
+                            (ctx as? android.app.Activity)?.moveTaskToBack(true)
+                        }
+                    }
+                }
             }
         }
     }
@@ -203,8 +230,8 @@ internal fun GuideTab() {
                 if (live.message.isNotEmpty()) Text(live.message, color = Muted, fontSize = 17.sp)
             }
         } else {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(rows) { r ->
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                rows.forEach { r ->
                     when (r) {
                         is GuideRow.Header -> Column(Modifier.padding(top = 8.dp, start = 6.dp)) {
                             Text(r.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = AccentHi)
