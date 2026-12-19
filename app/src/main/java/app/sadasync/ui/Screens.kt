@@ -969,7 +969,6 @@ private fun DiagnosticsTab() {
                 Text("عدد المباريات المحمّلة: ${gList.size}", fontSize = 17.sp)
             }
         }
-        GuideCaptureCard()
         DirectDelayCard()
 
         SadaCard(Modifier.fillMaxWidth()) {

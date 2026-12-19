@@ -1,24 +1,42 @@
 package app.sadasync.guide
 
-/** مباراة واحدة من دليل live-feed. الوقت المعروض بتوقيت الرياض كما في الموقع، و[startMs] هو اللحظة الفعلية. */
+import app.sadasync.epg.TvGuide
+import java.util.Locale
+
+/** مباراة واحدة مجمّعة من جدول beIN: القنوات العربية الناقلة لها مجموعة في صف واحد. */
 data class GuideMatch(
-    val day: String,
-    val sport: String,
-    val country: String,
     val league: String,
     val home: String,
     val away: String,
-    val time: String,
     val startMs: Long,
-    val channel: String,
-    val commentator: String,
-    val channelCount: Int,
+    val endMs: Long,
+    val channels: List<String>,
 )
 
-data class GuideDay(val id: String)
+/** يبني قائمة الدليل من جدول TvGuide الموجود (بلا أي اتصال جديد بالشبكة). */
+object GuideBuilder {
+    private val BEIN_NUM = Regex("bein sport (\\d+)")
+    private val GENERIC = setOf("", "sports general", "football", "sports news", "entertainment")
 
-data class GuideData(
-    val days: List<GuideDay>,
-    val matches: List<GuideMatch>,
-    val fetchedMs: Long,
-)
+    fun build(all: List<TvGuide.Match>): List<GuideMatch> {
+        class Acc(val m: TvGuide.Match, val nums: java.util.TreeSet<Int> = java.util.TreeSet())
+        val groups = LinkedHashMap<String, Acc>()
+        for (m in all) {
+            if (m.away.isEmpty()) continue
+            val nums = m.channels.mapNotNull { BEIN_NUM.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
+            if (nums.isEmpty()) continue
+            val key = m.startMs.toString() + "|" + m.home.lowercase(Locale.US)
+            groups.getOrPut(key) { Acc(m) }.nums.addAll(nums)
+        }
+        return groups.values.map {
+            GuideMatch(
+                league = if (it.m.league.trim().lowercase(Locale.US) in GENERIC) "" else it.m.league.trim(),
+                home = it.m.home,
+                away = it.m.away,
+                startMs = it.m.startMs,
+                endMs = it.m.endMs,
+                channels = it.nums.map { n -> "beIN Sport $n" },
+            )
+        }.sortedBy { it.startMs }
+    }
+}
