@@ -35,7 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.sadasync.epg.TvGuide
 import app.sadasync.guide.GuideBuilder
+import app.sadasync.guide.GuideChannel
 import app.sadasync.guide.GuideMatch
+import app.sadasync.guide.GuideRepository
 import app.sadasync.guide.LogoStore
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -43,7 +45,7 @@ import java.util.Date
 import java.util.Locale
 
 private sealed class GuideRow {
-    class Header(val title: String) : GuideRow()
+    class Header(val title: String, val sub: String) : GuideRow()
     class Item(val m: GuideMatch, val key: String) : GuideRow()
 }
 
@@ -76,10 +78,10 @@ private fun initials(name: String): String {
 }
 
 @Composable
-private fun TeamChip(name: String, modifier: Modifier = Modifier) {
-    val c = BADGES[(name.hashCode() and 0x7fffffff) % BADGES.size]
-    var logo by remember(name) { mutableStateOf(LogoStore.peek(name)) }
-    LaunchedEffect(name) { if (logo == null) logo = LogoStore.get(name) }
+private fun TeamChip(name: String, nameEn: String, logoUrl: String, modifier: Modifier = Modifier) {
+    val c = BADGES[(nameEn.hashCode() and 0x7fffffff) % BADGES.size]
+    var logo by remember(nameEn, logoUrl) { mutableStateOf(LogoStore.peek(nameEn, logoUrl)) }
+    LaunchedEffect(nameEn, logoUrl) { if (logo == null) logo = LogoStore.get(nameEn, logoUrl) }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val bmp = logo
         if (bmp != null) {
@@ -88,15 +90,27 @@ private fun TeamChip(name: String, modifier: Modifier = Modifier) {
             Box(
                 Modifier.size(42.dp).background(c.copy(alpha = 0.2f), CircleShape).border(1.dp, c.copy(alpha = 0.7f), CircleShape),
                 contentAlignment = Alignment.Center,
-            ) { Text(initials(name), color = c, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+            ) { Text(initials(nameEn), color = c, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
         }
         Text(name, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
+private fun ChannelLine(ch: GuideChannel) {
+    Column(Modifier.fillMaxWidth()) {
+        val title = listOf(ch.name, ch.commentator).filter { it.isNotEmpty() }.joinToString("  ·  ")
+        val head = listOf(title, ch.country).filter { it.isNotEmpty() }.joinToString("   ")
+        if (head.isNotEmpty()) Text(head, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        ch.signals.forEach { Text(it, fontSize = 17.sp, color = AccentHi) }
+    }
+}
+
+@Composable
 private fun MatchRow(m: GuideMatch, now: Long, open: Boolean, onClick: () -> Unit) {
     val live = now in m.startMs..(if (m.endMs > 0) m.endMs else m.startMs + 135 * 60_000L)
+    val commentators = m.channels.map { it.commentator }.filter { it.isNotEmpty() }.distinct()
+    val first = m.channels.firstOrNull { it.name.isNotEmpty() }?.name ?: commentators.firstOrNull().orEmpty()
     Column(Modifier.fillMaxWidth()) {
         FocusBox(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
             Row(
@@ -108,16 +122,13 @@ private fun MatchRow(m: GuideMatch, now: Long, open: Boolean, onClick: () -> Uni
                     Modifier.background((if (live) Good else Accent).copy(alpha = 0.16f), RoundedCornerShape(12.dp))
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) { Text(hm(m.startMs), color = if (live) Good else AccentHi, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
-                TeamChip(m.home, Modifier.weight(1f))
-                TeamChip(m.away, Modifier.weight(1f))
+                TeamChip(m.home, m.homeEn, m.homeLogo, Modifier.weight(1f))
+                TeamChip(m.away, m.awayEn, m.awayLogo, Modifier.weight(1f))
                 if (live) Pill("مباشر", Good)
-                Text(
-                    m.channels.firstOrNull().orEmpty(),
-                    Modifier.weight(0.7f), fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                Text(first, Modifier.weight(0.7f), fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (m.channels.size > 1) {
                     Box(Modifier.background(Surf3, CircleShape).padding(horizontal = 12.dp, vertical = 5.dp)) {
-                        Text("+${m.channels.size - 1}", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("${m.channels.size}", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -128,12 +139,12 @@ private fun MatchRow(m: GuideMatch, now: Long, open: Boolean, onClick: () -> Uni
                     .background(Surf1, RoundedCornerShape(16.dp))
                     .border(1.dp, Line, RoundedCornerShape(16.dp))
                     .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text("${m.home} × ${m.away}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 if (m.league.isNotEmpty()) Text(m.league, color = Muted, fontSize = 17.sp)
-                Text(hm(m.startMs) + (if (m.endMs > 0) " - " + hm(m.endMs) else ""), fontSize = 18.sp)
-                Text("القنوات: " + m.channels.joinToString("، "), fontSize = 18.sp)
+                m.channels.take(40).forEach { ChannelLine(it) }
+                if (m.channels.size > 40) Text("+${m.channels.size - 40} قناة أخرى", color = Muted, fontSize = 16.sp)
             }
         }
     }
@@ -141,13 +152,14 @@ private fun MatchRow(m: GuideMatch, now: Long, open: Boolean, onClick: () -> Uni
 
 @Composable
 internal fun GuideTab() {
-    val all by TvGuide.matches.collectAsState()
+    val live by GuideRepository.state.collectAsState()
+    val bein by TvGuide.matches.collectAsState()
     val tick by TvGuide.tick.collectAsState()
-    val status by TvGuide.status.collectAsState()
     var picked by rememberSaveable { mutableStateOf("") }
     var openKey by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { GuideRepository.ensureFresh() }
 
-    val list = remember(all) { GuideBuilder.build(all) }
+    val list = remember(live, bein) { if (live.matches.isNotEmpty()) live.matches else GuideBuilder.build(bein) }
     val days = remember(list) { list.map { dayId(it.startMs) }.distinct().take(4) }
     val now = remember(tick) { System.currentTimeMillis() }
     val today = remember(tick) { dayId(now) }
@@ -155,11 +167,12 @@ internal fun GuideTab() {
 
     val rows = remember(list, day) {
         val out = ArrayList<GuideRow>()
-        val shown = list.filter { dayId(it.startMs) == day }
-        shown.groupBy { it.league }.entries.sortedBy { e -> e.value.first().startMs }.forEach { (league, g) ->
-            out.add(GuideRow.Header(league.ifEmpty { "مباريات أخرى" }))
-            g.forEachIndexed { i, m -> out.add(GuideRow.Item(m, "$day|$league|$i")) }
-        }
+        list.filter { dayId(it.startMs) == day }
+            .groupBy { it.sport + "|" + it.league }.values.forEach { g ->
+                val f = g.first()
+                out.add(GuideRow.Header(f.league.ifEmpty { "مباريات أخرى" }, if (f.sport == "كرة القدم") "" else f.sport))
+                g.forEachIndexed { i, m -> out.add(GuideRow.Item(m, "$day|${f.league}|$i|${m.homeEn}")) }
+            }
         out
     }
 
@@ -186,22 +199,28 @@ internal fun GuideTab() {
         }
         if (rows.isEmpty()) {
             SadaCard(Modifier.fillMaxWidth()) {
-                Text(if (all.isEmpty()) "لم يُحمَّل الجدول بعد" else "لا مباريات في هذه الفترة", style = MaterialTheme.typography.titleMedium)
-                Text(status, color = Muted, fontSize = 17.sp)
+                Text("لم يُحمَّل الدليل بعد", style = MaterialTheme.typography.titleMedium)
+                if (live.message.isNotEmpty()) Text(live.message, color = Muted, fontSize = 17.sp)
             }
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(rows) { r ->
                     when (r) {
-                        is GuideRow.Header -> Text(
-                            r.title, Modifier.padding(top = 8.dp, start = 6.dp),
-                            fontSize = 22.sp, fontWeight = FontWeight.Bold, color = AccentHi,
-                        )
+                        is GuideRow.Header -> Column(Modifier.padding(top = 8.dp, start = 6.dp)) {
+                            Text(r.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = AccentHi)
+                            if (r.sub.isNotEmpty()) Text(r.sub, fontSize = 15.sp, color = Muted)
+                        }
                         is GuideRow.Item -> MatchRow(r.m, now, openKey == r.key) { openKey = if (openKey == r.key) "" else r.key }
                     }
                 }
             }
-            Text(status.lineSequence().first(), color = Muted, fontSize = 15.sp)
+            val stamp = if (live.matches.isNotEmpty()) live.fetchedMs else 0L
+            Text(
+                if (stamp > 0) "آخر تحديث " + SimpleDateFormat("d/M HH:mm", Locale.US).format(Date(stamp)) +
+                    (if (live.message.isNotEmpty()) " · ${live.message}" else "")
+                else "المصدر: جدول beIN" + (if (live.message.isNotEmpty()) " · ${live.message}" else ""),
+                color = Muted, fontSize = 15.sp,
+            )
         }
     }
 }

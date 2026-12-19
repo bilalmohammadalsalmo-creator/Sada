@@ -33,28 +33,30 @@ object LogoStore {
     private val queue = Mutex()
 
     private fun key(name: String) = name.trim().lowercase(Locale.US)
+    private fun id(name: String, url: String) = if (url.isNotEmpty()) url else name
 
     private fun stem(name: String): String =
         MessageDigest.getInstance("SHA-1").digest(key(name).toByteArray()).joinToString("") { "%02x".format(it) }.take(20)
 
     private fun dir() = File(App.instance.filesDir, "logos").apply { mkdirs() }
 
-    fun peek(name: String): Bitmap? = mem.get(key(name))
+    fun peek(name: String, url: String = ""): Bitmap? = mem.get(key(id(name, url)))
 
-    suspend fun get(name: String): Bitmap? = withContext(Dispatchers.IO) {
-        val k = key(name)
+    suspend fun get(name: String, url: String = ""): Bitmap? = withContext(Dispatchers.IO) {
+        val ident = id(name, url)
+        val k = key(ident)
         mem.get(k)?.let { return@withContext it }
-        val png = File(dir(), stem(name) + ".png")
-        val none = File(dir(), stem(name) + ".none")
+        val png = File(dir(), stem(ident) + ".png")
+        val none = File(dir(), stem(ident) + ".none")
         fromDisk(png)?.let { mem.put(k, it); return@withContext it }
         if (none.exists() && System.currentTimeMillis() - none.lastModified() < MISS_MS) return@withContext null
         queue.withLock {
             mem.get(k)?.let { return@withLock it }
             fromDisk(png)?.let { mem.put(k, it); return@withLock it }
-            delay(GAP_MS)
+            delay(if (url.isNotEmpty()) 150L else GAP_MS)
             try {
-                val url = lookup(name)
-                val bytes = if (url != null) download(url) else null
+                val src = if (url.isNotEmpty()) url else lookup(name)
+                val bytes = if (src != null) download(src) else null
                 val bmp = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
                 if (bmp != null) {
                     runCatching { png.writeBytes(bytes!!) }
