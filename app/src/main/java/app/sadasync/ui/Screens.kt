@@ -278,12 +278,8 @@ private val reservedKeys = setOf(
 
 private fun keyName(code: Int) = KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_")
 
-private fun keyLabel(code: Int) = if (code == 0) "معطّل" else when (code) {
-    KeyEvent.KEYCODE_MEDIA_REWIND -> "ترجيع للخلف"
-    KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "تقديم للأمام"
-    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "تشغيل/إيقاف"
-    else -> keyName(code)
-}
+/** اسم الزر الفعلي كما هو على الريموت (MEDIA_REWIND، MEDIA_FAST_FORWARD، MEDIA_PLAY_PAUSE …). */
+private fun keyLabel(code: Int) = if (code == 0) "معطّل" else keyName(code)
 
 private fun fmtDelay(ms: Int) = String.format(Locale.US, "%+.1f", ms / 1000.0)
 
